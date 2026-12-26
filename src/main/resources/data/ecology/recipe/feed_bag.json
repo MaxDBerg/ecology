@@ -1,0 +1,16 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"key": {
+		"#": "minecraft:leather",
+		"-": "minecraft:string"
+	},
+	"pattern": [
+		" - ",
+		"# #",
+		" # "
+	],
+	"result": {
+		"id": "ecology:feed_bag"
+	}
+}

@@ -1,0 +1,18 @@
+{
+	"entity.ecology.muskox": "Muskox",
+	"itemGroup.ecology.baits": "Baits",
+	"item.ecology.muskox_bait": "Muskox Bait",
+	"item.ecology.muskox_bait.hint": "Ground lichen and moss. Hold it, and muskox nearby follow you",
+	"item.ecology.cow_bait": "Cow Bait",
+	"item.ecology.cow_bait.hint": "Threshed wheat. Hold it, and cows nearby follow you",
+	"item.ecology.sheep_bait": "Sheep Bait",
+	"item.ecology.sheep_bait.hint": "Threshed wheat and chopped grass. Hold it, and sheep nearby follow you",
+	"item.ecology.pig_bait": "Pig Bait",
+	"item.ecology.pig_bait.hint": "Chopped roots. Hold it, and pigs nearby follow you",
+	"item.ecology.chicken_bait": "Chicken Bait",
+	"item.ecology.chicken_bait.hint": "Cracked seeds. Hold it, and chickens nearby follow you",
+	"item.ecology.horse_bait": "Horse Bait",
+	"item.ecology.horse_bait.hint": "Threshed wheat, apple and carrot. Hold it, and horses nearby follow you",
+	"item.ecology.feed_bag": "Feed Bag",
+	"item.ecology.feed_bag.hint": "Fill it with what an animal eats"
+}

@@ -1,0 +1,15 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"group": "ecology:bait",
+	"ingredients": [
+		"ecology:feed_bag",
+		"#ecology:muskox_food",
+		"#ecology:muskox_food",
+		"#ecology:muskox_food",
+		"#ecology:muskox_food"
+	],
+	"result": {
+		"id": "ecology:muskox_bait"
+	}
+}

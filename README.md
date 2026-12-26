@@ -1,0 +1,68 @@
+# Ecology
+
+Fabric mod for Minecraft 26.4.1. Goal: every biome has its own ecology, and it goes on when nobody is looking.
+First part: herds that travel, and baits.
+
+## What works
+
+- **Herds.** A herd is one record (animals, route, how far along). Far from players only that record moves. Near a player
+  its animals appear where the record says, walk on, and the record follows them.
+- **Same behaviour for every species**: muskox, cow, sheep, pig, chicken, horse. The rules are in
+  `src/main/resources/data/ecology/ecology/species/<name>.json` (home, biomes to avoid, speed, rests, herd size on the move,
+  share lost on the way, bait). A new species needs a file there, no code.
+- **Baits.** Hold the right bait and animals within 24 blocks follow you. One muskox that notices brings its herd. The herd
+  forgets its journey and stays where you leave it. Bait is not used up.
+- **Ordinary animals** (the ones Minecraft spawns, and those in your pens) stay ordinary and are saved by Minecraft. They keep
+  together in groups and follow bait.
+- An animal you name, leash, ride, tame or feed leaves the herd and becomes ordinary. So does one that is left behind.
+
+Bait is a bag of processed feed. Feed Bag: 3 leather and 1 string. Then the bag plus food in any order gives one bait:
+
+| Bait | Bag filled with |
+|---|---|
+| Muskox | 4 of glow lichen, moss carpet, short grass, fern |
+| Cow | 4 wheat |
+| Sheep | 2 wheat, 2 short grass |
+| Pig | 4 of carrot, potato, beetroot |
+| Chicken | 4 of any chicken seeds |
+| Horse | 2 wheat, apple, carrot |
+
+Glow lichen stands in until the mod has its own tundra lichen (`tags/item/muskox_food.json`).
+
+## Try it
+
+    /ecology spawn ecology:muskox 12
+    /ecology send <x> <z>
+    /ecology list
+
+## Not there yet
+
+- Travelling herds only come from the command. Nothing spawns them or decides that they leave.
+- No breeding, food, lichen, wolves or bears. The rules for those have been tried out in a separate
+  simulation, not in the game yet.
+- Muskox model, textures, bait icons and sounds are placeholders.
+- In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks
+  (after 3 minutes even if one is). Now and then it is left behind instead.
+- All herds are saved in one file. Fine for hundreds, not measured for thousands.
+
+## Build and test
+
+Needs Java 25. The first line keeps Gradle's downloads in this folder; leave it out to use the usual place:
+
+    export GRADLE_USER_HOME="$PWD/.gradle-home"
+    ./gradlew build -x runClientGameTest     # build/libs/ecology-<version>.jar
+    ./gradlew runClient                      # play
+    tools/gametest.sh                        # all game tests
+    tools/gametest.sh WildTest:taiga:7       # one test, other biome and seed
+
+The game tests run the real game on a hidden Windows desktop (`tools/hidden.py`), so nothing flashes on screen. They run game
+time as fast as it goes and take pictures from the air, in `build/run/<test>/screenshots`
+(`build/run` is a link to the temp folder on the SSD; on the hard disk, saving test worlds takes minutes). Do not run
+`./gradlew runClientGameTest` directly: that opens a window. Two tests at a time is what this PC does comfortably.
+
+The game tests need Windows, Git Bash and Python.
+
+## License
+
+MIT, see `LICENSE`. Code, model, textures and icons are made for this mod. Not an official Minecraft product; not approved by or
+associated with Mojang or Microsoft.

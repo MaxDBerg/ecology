@@ -1,0 +1,14 @@
+{
+	"entity": "minecraft:chicken",
+	"home": "ecology:woodland",
+	"avoids": "ecology:open_water",
+	"bait": "ecology:chicken_bait",
+	"travel": {
+		"walk_speed": 0.8,
+		"walk_seconds": 20,
+		"pause_seconds": 60,
+		"herd_length": 5,
+		"herd_width": 3,
+		"lost_per_1000_blocks": 0.05
+	}
+}

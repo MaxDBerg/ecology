@@ -1,0 +1,15 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"group": "ecology:bait",
+	"ingredients": [
+		"ecology:feed_bag",
+		"#minecraft:pig_food",
+		"#minecraft:pig_food",
+		"#minecraft:pig_food",
+		"#minecraft:pig_food"
+	],
+	"result": {
+		"id": "ecology:pig_bait"
+	}
+}

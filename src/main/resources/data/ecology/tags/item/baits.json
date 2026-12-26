@@ -1,0 +1,10 @@
+{
+	"values": [
+		"ecology:muskox_bait",
+		"ecology:cow_bait",
+		"ecology:sheep_bait",
+		"ecology:pig_bait",
+		"ecology:chicken_bait",
+		"ecology:horse_bait"
+	]
+}

@@ -1,0 +1,14 @@
+{
+	"entity": "minecraft:sheep",
+	"home": "ecology:grassland",
+	"avoids": "ecology:open_water",
+	"bait": "ecology:sheep_bait",
+	"travel": {
+		"walk_speed": 1.1,
+		"walk_seconds": 40,
+		"pause_seconds": 60,
+		"herd_length": 9,
+		"herd_width": 4,
+		"lost_per_1000_blocks": 0.05
+	}
+}

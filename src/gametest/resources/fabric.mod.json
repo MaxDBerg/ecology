@@ -1,0 +1,10 @@
+{
+	"schemaVersion": 1,
+	"id": "ecology-test",
+	"version": "1.0.0",
+	"name": "Ecology tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": ["ecology.test.HerdTest", "ecology.test.WildTest", "ecology.test.BaitTest"]
+	}
+}

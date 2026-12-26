@@ -1,0 +1,14 @@
+{
+	"entity": "minecraft:cow",
+	"home": "ecology:grassland",
+	"avoids": "ecology:open_water",
+	"bait": "ecology:cow_bait",
+	"travel": {
+		"walk_speed": 1.2,
+		"walk_seconds": 40,
+		"pause_seconds": 60,
+		"herd_length": 10,
+		"herd_width": 4,
+		"lost_per_1000_blocks": 0.05
+	}
+}

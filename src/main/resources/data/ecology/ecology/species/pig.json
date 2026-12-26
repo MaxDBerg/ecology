@@ -1,0 +1,14 @@
+{
+	"entity": "minecraft:pig",
+	"home": "ecology:woodland",
+	"avoids": "ecology:open_water",
+	"bait": "ecology:pig_bait",
+	"travel": {
+		"walk_speed": 1.1,
+		"walk_seconds": 30,
+		"pause_seconds": 60,
+		"herd_length": 7,
+		"herd_width": 3,
+		"lost_per_1000_blocks": 0.05
+	}
+}

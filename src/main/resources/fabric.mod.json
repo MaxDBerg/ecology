@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "ecology",
+	"version": "${version}",
+	"name": "Ecology",
+	"description": "Animals that keep living when nobody is looking.",
+	"authors": ["MaxDBerg"],
+	"contact": {
+		"sources": "https://github.com/MaxDBerg/ecology",
+		"issues": "https://github.com/MaxDBerg/ecology/issues"
+	},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["ecology.Ecology"],
+		"client": ["ecology.client.EcologyClient"]
+	},
+	"mixins": ["ecology.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
