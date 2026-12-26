@@ -4,6 +4,8 @@
 	"range": "ecology:open_grassland",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:horse_bait",
+	"notices": 9,
+	"flees": 0.365,
 	"herd": {
 		"common": 5,
 		"smallest": 4,

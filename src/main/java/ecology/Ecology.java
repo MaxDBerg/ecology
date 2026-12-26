@@ -7,7 +7,9 @@ import ecology.entity.Stress;
 import ecology.herd.HerdCommands;
 import ecology.herd.HerdView;
 import ecology.herd.Herds;
+import ecology.herd.Packs;
 import ecology.herd.Witness;
+import ecology.species.Predator;
 import ecology.species.Species;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -31,6 +33,7 @@ public class Ecology implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		DynamicRegistries.register(Species.REGISTRY, Species.CODEC);
+		DynamicRegistries.register(Predator.REGISTRY, Predator.CODEC);
 		EcologyEntities.register();
 		EcologyItems.register();
 		Domestic.register();
@@ -38,6 +41,7 @@ public class Ecology implements ModInitializer {
 		HerdView.register();
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (!(entity instanceof Animal animal)) return;
+			if (Packs.predatorOf(level, entity.getType()).isPresent()) ((HerdAnimal) animal).ecology$learnToHunt();
 			Herds.speciesOf(level, entity).ifPresent(species -> {
 				((HerdAnimal) animal).ecology$learn(species);
 				Domestic.entered(animal);
@@ -53,6 +57,7 @@ public class Ecology implements ModInitializer {
 	private static void hurt(LivingEntity victim, DamageSource source, boolean killed) {
 		if (victim instanceof Animal animal && victim.level() instanceof ServerLevel level && source.getEntity() instanceof LivingEntity hunter) {
 			Witness.hurt(level, animal, hunter, killed);
+			if (killed && hunter instanceof HerdAnimal h && h.ecology$pack() != null) h.ecology$pack().killed(level, animal);
 		}
 	}
 

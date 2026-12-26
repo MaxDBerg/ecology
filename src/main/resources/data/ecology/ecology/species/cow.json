@@ -4,6 +4,7 @@
 	"range": "ecology:farm_animals",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:cow_bait",
+	"notices": 6,
 	"herd": {
 		"common": 8,
 		"smallest": 6,

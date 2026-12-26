@@ -91,6 +91,7 @@ final class Life {
 	void landFound(ServerLevel level, ChunkPos chunk, boolean generated) {
 		long square = Land.middleOf(chunk.x(), chunk.z()).orElseThrow();
 		if (!herds.land().discover(square, herds.now()) || !generated || !level.getGameRules().get(GameRules.SPAWN_MOBS)) return;
+		Packs.of(level).landFound(level, square);
 		RandomSource random = level.getRandom();
 		var start = level.getRespawnData();
 		boolean nearStart = start.dimension() == level.dimension()

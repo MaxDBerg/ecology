@@ -27,19 +27,22 @@ public final class Alarm {
 	private static final double AFTER_US = 24, AHEAD = 40, NEIGHBOURS = 16;
 	/** Fewer adults than this cannot close a ring, and run. */
 	private static final int RING = 4;
-	private static final double SHOULDER = 2.3;
+	private static final double SHOULDER = 2.3, BOLT = 24;
 
 	private final ServerLevel level;
 	private final Terrain terrain;
 	private final List<Animal> members;
 	private final boolean ring;
+	private final double slowness;
 	private LivingEntity hunter;
 	private Point middle, goal;
 	private long until, steered = -1;
 	private Map<Animal, Point> places = Map.of();
 	private int standing;
+	private double radius;
 
-	private Alarm(ServerLevel level, List<Animal> members, LivingEntity hunter, boolean defends) {
+	private Alarm(ServerLevel level, List<Animal> members, LivingEntity hunter, boolean defends, double notices) {
+		slowness = Math.min(1, 4 / Math.max(notices, 1));
 		this.level = level;
 		this.members = members;
 		this.hunter = hunter;
@@ -63,7 +66,7 @@ public final class Alarm {
 		List<Animal> group = (herd != null ? herd.animals() : level.getEntitiesOfClass(Animal.class, animal.getBoundingBox().inflate(NEIGHBOURS),
 				a -> a == animal || a.getType() == animal.getType() && HerdAnimal.herdOf(a) == null && Witness.sees(level, a, animal))).stream().filter(Entity::isAlive).toList();
 		if (group.isEmpty()) return;
-		Alarm alarm = new Alarm(level, group, hunter, species.standsGround());
+		Alarm alarm = new Alarm(level, group, hunter, species.standsGround(), species.notices());
 		for (Animal a : group) ((HerdAnimal) a).ecology$setAlarm(alarm);
 		if (herd != null) herd.alarm(alarm);
 		else group.forEach(Stress::frightened);
@@ -77,6 +80,11 @@ public final class Alarm {
 
 	public boolean active() {
 		return level.getGameTime() < until;
+	}
+
+	/** How long they take to react, compared to a sheep. */
+	public double slowness() {
+		return slowness;
 	}
 
 	public boolean ring() {
@@ -154,7 +162,7 @@ public final class Alarm {
 		// each goes to the side it is on already
 		List<Animal> adults = alive.stream().filter(a -> !a.isBaby())
 				.sorted(Comparator.comparingDouble(a -> Math.atan2(a.getZ() - c.z(), a.getX() - c.x()))).toList();
-		double radius = Math.max(2.2, adults.size() * SHOULDER / (2 * Math.PI));
+		radius = Math.max(2.2, adults.size() * SHOULDER / (2 * Math.PI));
 		places = new HashMap<>();
 		for (Animal a : alive) places.put(a, c);
 		for (int i = 0; i < adults.size(); i++) {
@@ -180,6 +188,22 @@ public final class Alarm {
 	/** Where they are running to; nowhere if they stand their ground. */
 	@Nullable Point goal() {
 		return goal;
+	}
+
+	/** One of them, most likely a young one, loses its nerve and runs out of the ring. */
+	void bolt() {
+		steer();
+		members.stream().filter(a -> a.isAlive() && !outside(a)).min(Comparator.comparingDouble(a -> (a.isBaby() ? 0 : 1) + a.getRandom().nextDouble() * 1.5)).ifPresent(a -> {
+			double angle = a.getRandom().nextDouble() * 2 * Math.PI;
+			places.put(a, middle.plus(Math.cos(angle) * BOLT, Math.sin(angle) * BOLT));
+		});
+	}
+
+	/** Not in the ring yet, or out of it. */
+	boolean outside(Animal animal) {
+		steer();
+		double far = new Point(animal.getX(), animal.getZ()).distance(middle);
+		return far > radius + 5;
 	}
 
 	public Point middle() {

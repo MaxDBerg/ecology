@@ -18,7 +18,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.LongStream;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.QuartPos;
 import net.minecraft.nbt.CompoundTag;
@@ -30,6 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -94,7 +97,7 @@ public final class Herds extends SavedData {
 
 	public void tick(ServerLevel level) {
 		if (level.getGameTime() % Herd.TICKS == 0) second(level);
-		HerdView.tick(level, herds);
+		HerdView.tick(level, herds, Packs.of(level).all());
 	}
 
 	/** One second passes for all herds. */
@@ -110,6 +113,7 @@ public final class Herds extends SavedData {
 			return species != null && !herd.tick(level, species, now, playerDistance(level, herd.centre()), loadAt);
 		});
 		life.second(level);
+		Packs.of(level).second(level, now, loadAt);
 		if (!herds.isEmpty() || land.size() > 0) setDirty();
 	}
 
@@ -182,10 +186,14 @@ public final class Herds extends SavedData {
 	}
 
 	static Route plan(ServerLevel level, Point from, Point to, Species species) {
+		return plan(level, from, to, species::cost);
+	}
+
+	static Route plan(ServerLevel level, Point from, Point to, ToDoubleFunction<Holder<Biome>> cost) {
 		NoiseBiomeResolver biomes = level.getChunkSource().getGenerator().getBiomeSource()
 				.createCachingResolver(level.getChunkSource().randomState());
 		int y = QuartPos.fromBlock(level.getSeaLevel());
 		return Route.plan(from, to, 16, (fromX, fromZ, x, z) ->
-				species.cost(biomes.getNoiseBiome(QuartPos.fromBlock(x), y, QuartPos.fromBlock(z))));
+				cost.applyAsDouble(biomes.getNoiseBiome(QuartPos.fromBlock(x), y, QuartPos.fromBlock(z))));
 	}
 }

@@ -41,11 +41,19 @@ First part: herds that live in the world, travel, breed and can be domesticated,
 - **Baits.** Hold the right bait and animals within 24 blocks follow you. One muskox that notices brings its herd. The herd
   forgets its journey and stays around where you leave it. Bait is not used up.
 - **Dead is dead.** Herds are made together with new land, one for most squares of 96 blocks.
-  Minecraft adds no animals of these six species later. In a world that already exists, the animals that are there form herds.
+  Minecraft adds no animals of these six species, and no wolves, later. In a world that already exists, the animals that are there form herds.
 - **Grazing.** A resting herd does not stand still: by day it grazes its way around a place about 80 blocks across.
 - **Fleeing.** When one animal is hurt, or a wolf that is after them comes within 4 blocks, the whole herd runs the same way
   and grazes elsewhere afterwards; a herd on a journey goes on with it. Not all look up at the same moment, so a wolf
   sometimes gets one. Muskox do not run: four adults or more stand in a ring, calves inside, and butt whoever comes close.
+- **Wolves live in packs** that are records like herds: they hunt, starve and have pups while nobody is near. One kill feeds
+  the whole pack, and then it leaves herds alone for about three days of the game. Hungry packs search around their home,
+  further each day, do not notice every herd, and move to other land when they find nothing. Without food one dies every two
+  days. They take sheep, pigs and chickens alone, cows with two, horses and muskox with three; fewer only try when they
+  starve, and their bites do less. They prefer the young, the wounded and those away from the others, and go around a ring of
+  muskox until one loses its nerve. A herd that sees them in time gets away: in tests a pack of five had to try two to four
+  times for one meal. Penned animals are safe, domesticated ones without a fence are not. Packs keep apart, about one for
+  every 30 to 50 herds. The rules are in `src/main/resources/data/ecology/ecology/predator/wolf.json`.
 - **Memory.** People are no threat until they prove to be one. A herd keeps its distance for two days of the game from a player
   who hurt one of them, and runs from one who killed one of them for twenty days, longer after each death. Bait does not
   help then. Other players can still come close. Nobody remembers a death that nobody saw.
@@ -83,17 +91,20 @@ Glow lichen stands in until the mod has its own tundra lichen (`tags/item/muskox
 
     /ecology spawn ecology:muskox 12
     /ecology send <x> <z>
+    /ecology spawn ecology:wolf 5
+    /ecology hunger          the nearest pack goes hunting
     /ecology list
     /ecology show
 
 The last one draws every herd within 400 blocks, also through hills, until you use it again: a box around the herd and each
 of its animals, what it is doing and for how long, a line to where it wants to go, and a circle around the land it grazes
 on. Green is grazing, blue travelling, red alarmed, yellow following bait, orange walking away from someone, purple shut in,
-grey resting. A pole is a herd that is only a record now, because nobody is near.
+grey resting, pink a pack of wolves. A pole is a herd that is only a record now, because nobody is near.
 
 ## Not there yet
 
-- No food, lichen or bears, and wolves are still Minecraft's own: never full, and only after sheep. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
+- No food, lichen or bears yet. What wolves kill still drops meat; carcasses come later. Herds do not remember dangerous
+  places. Land from before 0.7.0 gets no packs of its own: wolves that are there form packs, and others may move in. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
   have been tried out in a separate simulation, not in the game yet.
 - Muskox model, textures, bait icons and sounds are placeholders.
 - In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks

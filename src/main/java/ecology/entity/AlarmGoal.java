@@ -9,21 +9,25 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /** Runs with the others from a hunter, or takes its place in the ring and butts whoever comes too close. */
 public class AlarmGoal extends Goal {
-	/** Speed attribute and modifier together; a wolf hunts at 0.3. */
-	private static final double RUN = 0.33;
+	/** Part of the speed that wounds can take away. */
+	private static final double WOUNDED = 0.2;
 	private static final int RAM_EVERY = 30, SLOWEST = 30;
-	private static final float RAM = 5;
+	private static final float RAM = 3;
 
 	private final Animal animal;
+	/** Speed attribute and modifier together. */
+	private final double run;
 	private int repath, ram, startled;
 	private Vec3 before = Vec3.ZERO;
 
-	public AlarmGoal(Animal animal) {
+	public AlarmGoal(Animal animal, double run) {
+		this.run = run;
 		this.animal = animal;
 		setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
 	}
@@ -38,7 +42,8 @@ public class AlarmGoal extends Goal {
 	public void start() {
 		repath = 0;
 		// not all look up at the same moment, so the slowest may be caught
-		startled = animal.getRandom().nextInt(SLOWEST);
+		Alarm alarm = Alarm.of(animal);
+		startled = animal.getRandom().nextInt(Math.max(1, (int) (SLOWEST * (alarm == null ? 1 : alarm.slowness()))));
 		before = Vec3.ZERO;
 	}
 
@@ -56,6 +61,11 @@ public class AlarmGoal extends Goal {
 	public void tick() {
 		Alarm alarm = Alarm.of(animal);
 		if (alarm == null || --startled > 0) return;
+		// a horse that eats or rears does not move
+		if (animal instanceof AbstractHorse horse && (horse.isEating() || horse.isStanding())) {
+			horse.setEating(false);
+			horse.clearStanding();
+		}
 		if (alarm.ring()) stand(alarm);
 		else if (--repath <= 0 || animal.getNavigation().isDone() && repath < 30) run(alarm);
 	}
@@ -75,7 +85,7 @@ public class AlarmGoal extends Goal {
 	}
 
 	private void go(Alarm alarm, Point to) {
-		animal.getNavigation().moveTo(to.x(), alarm.height(to, animal), to.z(), RUN / animal.getAttributeValue(Attributes.MOVEMENT_SPEED));
+		animal.getNavigation().moveTo(to.x(), alarm.height(to, animal), to.z(), (1 - WOUNDED * (1 - animal.getHealth() / animal.getMaxHealth())) * run / animal.getAttributeValue(Attributes.MOVEMENT_SPEED));
 	}
 
 	private void stand(Alarm alarm) {

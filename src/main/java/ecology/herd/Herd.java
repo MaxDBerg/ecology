@@ -564,6 +564,15 @@ public final class Herd {
 		return leaving;
 	}
 
+	/** Hunters got one while nobody was near. Returns whether it was a young one; those are the easiest. */
+	boolean taken(RandomSource random) {
+		List<Member> young = members.stream().filter(m -> m.age() < 0).toList();
+		boolean calf = !young.isEmpty() && random.nextInt(2) == 0;
+		members.remove(calf ? young.getFirst() : members.get(random.nextInt(members.size())));
+		upset(false);
+		return calf;
+	}
+
 	int adults() {
 		return (int) (loaded != null ? loaded.keySet().stream().filter(a -> !a.isBaby()).count() : members.stream().filter(m -> m.age() >= 0).count());
 	}
@@ -656,7 +665,7 @@ public final class Herd {
 		}
 	}
 
-	private static boolean tryPlace(ServerLevel level, Animal animal, Vec3 at, float yaw) {
+	static boolean tryPlace(ServerLevel level, Animal animal, Vec3 at, float yaw) {
 		animal.snapTo(at.x, at.y, at.z, yaw, 0);
 		animal.setYHeadRot(yaw);
 		animal.setYBodyRot(yaw);
@@ -936,7 +945,7 @@ public final class Herd {
 				travelling() || alarm != null || penned ? Optional.empty() : Optional.ofNullable(pasture).map(this::seen), PASTURE);
 	}
 
-	private static String days(long seconds) {
+	static String days(long seconds) {
 		return seconds <= 0 ? "a moment" : seconds < 120 ? seconds + " s" : seconds < Herds.DAY / 2 ? seconds / 60 + " min" : "%.1f days".formatted((double) seconds / Herds.DAY);
 	}
 

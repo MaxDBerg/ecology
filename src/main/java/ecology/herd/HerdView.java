@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -72,12 +73,14 @@ public record HerdView(List<Entry> herds) implements CustomPacketPayload {
 		return false;
 	}
 
-	static void tick(ServerLevel level, List<Herd> herds) {
+	static void tick(ServerLevel level, List<Herd> herds, List<Pack> packs) {
 		if (WATCHING.isEmpty() || level.getGameTime() % EVERY != 0) return;
 		for (ServerPlayer player : level.players()) {
 			if (!WATCHING.contains(player.getUUID()) || !ServerPlayNetworking.canSend(player, TYPE)) continue;
 			Point here = new Point(player.getX(), player.getZ());
-			ServerPlayNetworking.send(player, new HerdView(herds.stream().filter(h -> h.size() > 0 && h.centre().distance(here) < RANGE).map(h -> h.view(level)).toList()));
+			ServerPlayNetworking.send(player, new HerdView(Stream.concat(
+					herds.stream().filter(h -> h.size() > 0 && h.centre().distance(here) < RANGE).map(h -> h.view(level)),
+					packs.stream().filter(p -> p.size() > 0 && p.at().distance(here) < RANGE).map(Pack::view)).toList()));
 		}
 	}
 }

@@ -1,0 +1,22 @@
+{
+	"entity": "minecraft:wolf",
+	"home": "ecology:wolf_home",
+	"avoids": "ecology:open_water",
+	"small_prey": "ecology:wolf_small_prey",
+	"walk_speed": 2.0,
+	"pack": {
+		"common": 0.35,
+		"smallest": 3,
+		"largest": 7,
+		"pups_per_day": 0.12,
+		"territory": 384
+	},
+	"prey": {
+		"ecology:chicken": { "hunters": 1, "feeds": 1, "success": 0.5 },
+		"ecology:sheep": { "hunters": 1, "feeds": 5, "success": 0.35 },
+		"ecology:pig": { "hunters": 1, "feeds": 5, "success": 0.35 },
+		"ecology:cow": { "hunters": 2, "feeds": 8, "success": 0.35 },
+		"ecology:horse": { "hunters": 3, "feeds": 8, "success": 0.3 },
+		"ecology:muskox": { "hunters": 3, "feeds": 10, "success": 0.2 }
+	}
+}

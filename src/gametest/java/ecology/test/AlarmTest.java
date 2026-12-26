@@ -322,6 +322,8 @@ public class AlarmTest extends GameTest {
 	private void graze() {
 		server.runCommand("gamerule advance_time false");
 		herdOf("sheep", 10, 2);
+		// no journey in the middle of this
+		run(level -> herd(level).rest(Long.MAX_VALUE / 2));
 		Point start = centre();
 		for (boolean seen : new boolean[] {true, false}) {
 			if (!seen) {

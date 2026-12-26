@@ -9,7 +9,8 @@
 		"FollowParentGoalMixin",
 		"NaturalSpawnerMixin",
 		"SheepMixin",
-		"ThrownEggMixin"
+		"ThrownEggMixin",
+		"WolfMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

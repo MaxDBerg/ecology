@@ -24,10 +24,12 @@ import net.minecraft.world.level.biome.Biome;
  * @param avoids biomes it crosses only when there is no reasonable way around
  * @param bait   item that makes it follow whoever holds it
  * @param standsGround whether the adults stand in a ring around the calves when a hunter comes, instead of running
+ * @param notices blocks at which one of them sees a hunter that comes for them
+ * @param flees  how fast it runs from a hunter; a wolf hunts at 0.3
  * @param size   how many live together, and what they need
  */
 public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> range, TagKey<Biome> avoids,
-                      Optional<Holder<Item>> bait, boolean standsGround, Size size, Travel travel) {
+                      Optional<Holder<Item>> bait, boolean standsGround, double notices, double flees, Size size, Travel travel) {
 	public static final ResourceKey<Registry<Species>> REGISTRY = ResourceKey.createRegistryKey(Ecology.id("species"));
 
 	/**
@@ -66,6 +68,8 @@ public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> ra
 			TagKey.codec(Registries.BIOME).fieldOf("avoids").forGetter(Species::avoids),
 			BuiltInRegistries.ITEM.holderByNameCodec().optionalFieldOf("bait").forGetter(Species::bait),
 			Codec.BOOL.optionalFieldOf("stands_ground", false).forGetter(Species::standsGround),
+			Codec.doubleRange(0, 32).optionalFieldOf("notices", 4.0).forGetter(Species::notices),
+			Codec.doubleRange(0.1, 1).optionalFieldOf("flees", 0.33).forGetter(Species::flees),
 			SIZE_CODEC.fieldOf("herd").forGetter(Species::size),
 			TRAVEL_CODEC.fieldOf("travel").forGetter(Species::travel)
 	).apply(i, Species::new));

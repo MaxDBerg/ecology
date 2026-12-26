@@ -2,6 +2,7 @@ package ecology.entity;
 
 import ecology.herd.Alarm;
 import ecology.herd.Herd;
+import ecology.herd.Pack;
 import ecology.species.Species;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -21,6 +22,14 @@ public interface HerdAnimal {
 	void ecology$stray(long until);
 
 	long ecology$strayUntil();
+
+	/** The pack a hunter belongs to. That record is what gets saved, as with a herd. */
+	@Nullable Pack ecology$pack();
+
+	void ecology$setPack(@Nullable Pack pack);
+
+	/** Teaches a hunter to live in a pack. */
+	void ecology$learnToHunt();
 
 	@Nullable Alarm ecology$alarm();
 

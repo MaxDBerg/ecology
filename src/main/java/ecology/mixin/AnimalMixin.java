@@ -8,9 +8,11 @@ import ecology.entity.GroupGoal;
 import ecology.entity.HerdAnimal;
 import ecology.entity.HerdGoal;
 import ecology.entity.HomeGoal;
+import ecology.entity.PackGoal;
 import ecology.entity.Stress;
 import ecology.herd.Alarm;
 import ecology.herd.Herd;
+import ecology.herd.Pack;
 import ecology.species.Species;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -39,6 +41,8 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 	@Unique
 	private @Nullable Herd herd;
 	@Unique
+	private @Nullable Pack pack;
+	@Unique
 	private boolean learned;
 	@Unique
 	private long strayUntil;
@@ -46,7 +50,7 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 	private @Nullable Alarm alarm;
 	/** Blocks at which it notices a hunter that is after its kind. */
 	@Unique
-	private static final double NOTICE = 4;
+	private double notices;
 	@Shadow
 	private @Nullable EntityReference<ServerPlayer> loveCause;
 
@@ -83,13 +87,34 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 	public void ecology$learn(Species species) {
 		if (learned) return;
 		learned = true;
+		notices = species.notices();
 		Animal self = (Animal) (Object) this;
-		goalSelector.addGoal(0, new AlarmGoal(self));
+		goalSelector.addGoal(0, new AlarmGoal(self, species.flees()));
 		goalSelector.addGoal(3, new HerdGoal(self));
 		species.bait().ifPresent(bait -> goalSelector.addGoal(3, new BaitGoal(self, bait.value())));
 		goalSelector.addGoal(4, new HomeGoal(self));
 		goalSelector.addGoal(5, new Stress.Restless(self));
 		goalSelector.addGoal(5, new GroupGoal(self, species.travel().length()));
+	}
+
+	@Override
+	public @Nullable Pack ecology$pack() {
+		return pack;
+	}
+
+	@Override
+	public void ecology$setPack(@Nullable Pack pack) {
+		this.pack = pack;
+	}
+
+	@Override
+	public void ecology$learnToHunt() {
+		// a tame one has no pack, so there it does nothing
+		goalSelector.addGoal(6, new PackGoal((Animal) (Object) this));
+		AttributeInstance range = getAttribute(Attributes.FOLLOW_RANGE);
+		if (range != null && !range.hasModifier(Ecology.id("pack"))) {
+			range.addTransientModifier(new AttributeModifier(Ecology.id("pack"), 24, AttributeModifier.Operation.ADD_VALUE));
+		}
 	}
 
 	@Override
@@ -109,7 +134,7 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 		if (herd == null) Stress.tick(level, self);
 		if ((tickCount + getId()) % 20 != 0) return;
 		if (Alarm.of(self) != null) return;
-		for (Mob mob : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(NOTICE), m -> m.getTarget() != null && m.getTarget().getType() == getType())) {
+		for (Mob mob : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(notices), m -> m.getTarget() != null && m.getTarget().getType() == getType())) {
 			Alarm.raise(level, self, mob);
 			return;
 		}
@@ -142,12 +167,13 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 
 	@Override
 	public boolean shouldBeSaved() {
-		return herd == null && super.shouldBeSaved();
+		return herd == null && pack == null && super.shouldBeSaved();
 	}
 
 	@Override
 	public void onRemoval(Entity.RemovalReason reason) {
 		super.onRemoval(reason);
 		if (herd != null) herd.lost((Animal) (Object) this);
+		if (pack != null) pack.lost((Animal) (Object) this);
 	}
 }
