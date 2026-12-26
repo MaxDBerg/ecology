@@ -26,6 +26,8 @@ This mod is created with AI: Claude, by Anthropic.
 
 Whether that is a problem is up to you. You should know it before you use the mod.
 
+## The mod
+
 Fabric mod for Minecraft 26.4.1. Goal: every biome has its own ecology, and it goes on when nobody is looking.
 First part: herds that travel, and baits.
 
