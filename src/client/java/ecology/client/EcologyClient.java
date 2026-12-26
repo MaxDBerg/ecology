@@ -14,6 +14,7 @@ public class EcologyClient implements ClientModInitializer {
 		ModelLayerRegistry.registerModelLayer(MuskoxModel.CALF, MuskoxModel::createCalf);
 		ModelLayerRegistry.registerModelLayer(EarTag.LAYER, EarTag::create);
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(EarTag::register);
+		HerdLines.register();
 		EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, EcologyEntities.MUSKOX, MuskoxRenderer::new);
 	}
 }

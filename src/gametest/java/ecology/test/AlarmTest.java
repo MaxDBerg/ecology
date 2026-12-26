@@ -34,6 +34,7 @@ public class AlarmTest extends GameTest {
 			if (part("horses")) together("horse");
 			if (part("ring")) ring();
 			if (part("journey")) journey();
+			if (part("show")) show();
 			if (part("graze")) graze();
 			if (part("memory")) memory();
 			if (part("reopen")) killOne("sheep");
@@ -190,6 +191,47 @@ public class AlarmTest extends GameTest {
 		run(level -> StreamSupport.stream(level.getAllEntities().spliterator(), false).filter(e -> e instanceof Wolf).toList().forEach(Entity::discard));
 		for (int i = 0; i < 40 && compute(Herd::travelling); i++) fastSeconds(10);
 		expect(centre().distance(new Point(20, 90)) < 30 && size() == 9, "%d arrive, %.0f blocks from the goal".formatted(size(), centre().distance(new Point(20, 90))));
+	}
+
+	private void look(double x, double y, double z, String picture) {
+		run(level -> {
+			var p = level.players().getFirst();
+			p.getAbilities().flying = true;
+			p.onUpdateAbilities();
+			Point c = herd(level).centre();
+			p.teleportTo(c.x() + x, -60 + y, c.z() + z);
+			p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, new net.minecraft.world.phys.Vec3(c.x(), -58, c.z()));
+		});
+		context.waitTicks(25);
+		context.takeScreenshot(picture);
+	}
+
+	private String shown() {
+		return context.computeOnClient(mc -> ecology.client.HerdLines.shown().stream()
+				.map(e -> "%s, %d animals, way of %d points%s".formatted(e.text(), e.members().size(), e.way().size(), e.pasture().isPresent() ? ", pasture" : "")).toList().toString());
+	}
+
+	/** The herds as lines and boxes. */
+	private void show() {
+		herdOf("sheep", 10, 2);
+		run(level -> Herds.of(level).add(Ecology.id("horse"), new Point(20, 230), 6, 1, -24000));
+		context.waitTicks(20);
+		expect(shown().equals("[]"), "nothing is shown before the command");
+		server.runCommand("execute as @p run ecology show");
+		for (int i = 0; i < 40 && !compute(Herd::grazing); i++) fastSeconds(10);
+		look(4, 22, 26, "grazing");
+		expect(shown().contains("grazing, ") && shown().contains("pasture") && shown().contains("7 horse") && shown().contains("not in the world now"), "shown: " + shown());
+		run(level -> Herds.of(level).send(level, herd(level), new Point(120, 60)));
+		look(-14, 18, 20, "travelling");
+		expect(shown().contains("travelling, "), "shown: " + shown());
+		run(level -> level.players().getFirst().setGameMode(net.minecraft.world.level.GameType.CREATIVE));
+		strike(100);
+		context.waitTicks(20);
+		look(-10, 16, 24, "running");
+		expect(shown().contains("running from ") && shown().contains("fears ") && shown().contains("stressed"), "shown: " + shown());
+		server.runCommand("execute as @p run ecology show");
+		context.waitTicks(20);
+		expect(shown().equals("[]"), "and hidden again");
 	}
 
 	private boolean fears() {

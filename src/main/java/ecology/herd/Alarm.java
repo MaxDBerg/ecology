@@ -177,6 +177,11 @@ public final class Alarm {
 		return far < 12 ? to : here.lerp(to, 12 / far);
 	}
 
+	/** Where they are running to; nowhere if they stand their ground. */
+	@Nullable Point goal() {
+		return goal;
+	}
+
 	public Point middle() {
 		return middle;
 	}

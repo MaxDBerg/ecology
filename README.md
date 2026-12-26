@@ -83,6 +83,12 @@ Glow lichen stands in until the mod has its own tundra lichen (`tags/item/muskox
     /ecology spawn ecology:muskox 12
     /ecology send <x> <z>
     /ecology list
+    /ecology show
+
+The last one draws every herd within 400 blocks, also through hills, until you use it again: a box around the herd and each
+of its animals, what it is doing and for how long, a line to where it wants to go, and a circle around the land it grazes
+on. Green is grazing, blue travelling, red alarmed, yellow following bait, orange walking away from someone, purple shut in,
+grey resting. A pole is a herd that is only a record now, because nobody is near.
 
 ## Not there yet
 

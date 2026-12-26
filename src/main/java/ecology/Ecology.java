@@ -5,6 +5,7 @@ import ecology.entity.EcologyEntities;
 import ecology.entity.HerdAnimal;
 import ecology.entity.Stress;
 import ecology.herd.HerdCommands;
+import ecology.herd.HerdView;
 import ecology.herd.Herds;
 import ecology.herd.Witness;
 import ecology.species.Species;
@@ -34,6 +35,7 @@ public class Ecology implements ModInitializer {
 		EcologyItems.register();
 		Domestic.register();
 		Stress.register();
+		HerdView.register();
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (!(entity instanceof Animal animal)) return;
 			Herds.speciesOf(level, entity).ifPresent(species -> {

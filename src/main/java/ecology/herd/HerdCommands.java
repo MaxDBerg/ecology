@@ -17,7 +17,7 @@ import net.minecraft.server.level.ColumnPos;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.world.entity.AgeableMob;
 
-/** /ecology spawn, send and list, for trying things out. */
+/** /ecology spawn, send, list and show, for trying things out. */
 public final class HerdCommands {
 	private static final SimpleCommandExceptionType NO_SPECIES = new SimpleCommandExceptionType(Component.literal("No such species"));
 	private static final SimpleCommandExceptionType NO_HERD = new SimpleCommandExceptionType(Component.literal("There are no herds here"));
@@ -33,6 +33,7 @@ public final class HerdCommands {
 								IdentifierArgument.getId(c, "species"), IntegerArgument.getInteger(c, "animals"))))))
 				.then(Commands.literal("send").then(Commands.argument("to", ColumnPosArgument.columnPos())
 						.executes(c -> send(c.getSource(), ColumnPosArgument.getColumnPos(c, "to")))))
+				.then(Commands.literal("show").executes(c -> show(c.getSource())))
 				.then(Commands.literal("list").executes(c -> list(c.getSource()))));
 	}
 
@@ -53,6 +54,12 @@ public final class HerdCommands {
 		int blocks = (int) herd.route().length();
 		source.sendSuccess(() -> Component.literal("Nearest herd leaves, " + blocks + " blocks to go"), true);
 		return blocks;
+	}
+
+	private static int show(CommandSourceStack source) throws CommandSyntaxException {
+		boolean on = HerdView.toggle(source.getPlayerOrException());
+		source.sendSuccess(() -> Component.literal(on ? "Herds are shown. The same command hides them" : "Herds are hidden"), false);
+		return on ? 1 : 0;
 	}
 
 	private static int list(CommandSourceStack source) {

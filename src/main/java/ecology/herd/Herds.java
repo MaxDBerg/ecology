@@ -93,6 +93,7 @@ public final class Herds extends SavedData {
 
 	public void tick(ServerLevel level) {
 		if (level.getGameTime() % Herd.TICKS == 0) second(level);
+		HerdView.tick(level, herds);
 	}
 
 	/** One second passes for all herds. */

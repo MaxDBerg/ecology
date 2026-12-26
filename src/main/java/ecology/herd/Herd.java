@@ -883,6 +883,68 @@ public final class Herd {
 				+ (path.canReach() ? "" : " (falls short)"), a.isInWater(), a.onGround(), a.getHealth());
 	}
 
+	// ---- for /ecology show ----
+
+	HerdView.Entry view(ServerLevel level) {
+		List<String> text = new ArrayList<>();
+		text.add(size() + " " + speciesId.getPath());
+		List<Vec3> way = new ArrayList<>();
+		Point here = loaded != null && !loaded.isEmpty() ? Alarm.middle(List.copyOf(loaded.keySet())) : centre();
+		int blocks = (int) Math.max(route.length() - progress, 0), color;
+		if (alarm != null) {
+			color = 0xFF4040;
+			String hunter = alarm.hunter().getName().getString();
+			text.add(alarm.ring() ? "in a ring against " + hunter : "running from " + hunter);
+			if (alarm.goal() != null) way.addAll(List.of(seen(here), seen(alarm.goal())));
+		} else if (lure != null) {
+			color = 0xFFE040;
+			text.add("following " + lure.getName().getString());
+			way.addAll(List.of(seen(here), lure.position()));
+		} else if (underway()) {
+			color = shying ? 0xFFA030 : grazing ? 0x60E060 : 0x50A0FF;
+			text.add((shying ? "walking away from someone, " : grazing ? "grazing, " : "travelling, ") + blocks + " blocks to go"
+					+ (shying || awake ? "" : ", waits for daylight"));
+			double step = Math.max(4, blocks / 64.0);
+			for (double at = progress; at < route.length(); at += step) way.add(seen(route.pointAt(at)));
+			way.add(seen(route.pointAt(route.length())));
+		} else if (penned) {
+			color = 0xC080FF;
+			text.add("shut in");
+		} else {
+			color = 0xD0D0D0;
+			text.add("resting" + (loaded == null || grazesAt <= now ? "" : ", grazes on in " + (grazesAt - now) + " s"));
+		}
+		if (!travelling() && !penned && alarm == null) text.add("looks for new land in " + days(restsUntil - now));
+		if (upset()) text.add("stressed for " + days(upsetUntil - now));
+		if (!thrives) text.add("something is missing here, no calves");
+		for (Grudge g : grudges) {
+			Player player = level.getServer().getPlayerList().getPlayer(g.player);
+			String name = player == null ? "a player" : player.getName().getString();
+			text.add(now < g.afraidUntil ? "fears " + name + " for " + days(g.afraidUntil - now) : "distrusts " + name + " for " + days(g.waryUntil - now));
+		}
+		Vec3 low = seen(here), high = low;
+		List<Integer> ids = List.of();
+		if (loaded != null && !loaded.isEmpty()) {
+			var box = loaded.keySet().stream().map(Entity::getBoundingBox).reduce((a, b) -> a.minmax(b)).orElseThrow();
+			low = box.getMinPosition();
+			high = box.getMaxPosition();
+			ids = loaded.keySet().stream().map(Entity::getId).toList();
+		} else {
+			text.add("not in the world now");
+		}
+		return new HerdView.Entry(text, color, ids, low, high, way,
+				travelling() || alarm != null || penned ? Optional.empty() : Optional.ofNullable(pasture).map(this::seen), PASTURE);
+	}
+
+	private static String days(long seconds) {
+		return seconds <= 0 ? "a moment" : seconds < 120 ? seconds + " s" : seconds < Herds.DAY / 2 ? seconds / 60 + " min" : "%.1f days".formatted((double) seconds / Herds.DAY);
+	}
+
+	/** With the height of the ground, where that is known. */
+	private Vec3 seen(Point p) {
+		return new Vec3(p.x(), loaded != null && terrain.known(p) ? terrain.footing(p) : HerdView.NO_HEIGHT, p.z());
+	}
+
 	/** For tests: what it finds in eight directions when it looks for fresh ground. */
 	public String surroundings(ServerLevel level) {
 		if (loaded == null) return "not loaded";
