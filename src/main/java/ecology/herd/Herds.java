@@ -158,7 +158,7 @@ public final class Herds extends SavedData {
 		for (int i = 0; i < adults + calves; i++) members.add(new Member(Optional.empty(), i < adults ? 0 : calfAge, Vec3.ZERO, 0));
 		// written_at far from progress: these positions mean nothing yet
 		Herd herd = new Herd(UUID.randomUUID(), species, members, List.of(at), 0, -100,
-				now + DAY * 2 + ThreadLocalRandom.current().nextInt(4 * DAY), false, true);
+				now + DAY * 2 + ThreadLocalRandom.current().nextInt(4 * DAY), false, true, false, Optional.empty());
 		herds.add(herd);
 		setDirty();
 		return herd;

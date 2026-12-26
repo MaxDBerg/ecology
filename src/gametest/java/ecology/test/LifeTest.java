@@ -42,6 +42,7 @@ public class LifeTest extends GameTest {
 				start();
 				nothingComesLater();
 			}
+			if (part("hills")) hills();
 			if (part("empty")) empty();
 			if (part("days")) {
 				manyDays();
@@ -99,6 +100,68 @@ public class LifeTest extends GameTest {
 		report("on disk %d bytes for %d animals, these herds included", bytes, animals());
 		report("loaded near the player: %s", server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(Herd::isLoaded)
 				.map(h -> h.size() + " " + h.speciesId().getPath() + (h.penned() ? " shut in" : "") + (h.thrives() ? "" : " in poor conditions")).toList()).toString());
+	}
+
+	private String why(java.util.UUID id) {
+		return server.computeOnServer(t -> Herds.of(t.overworld()).all().stream().filter(h -> h.id().equals(id))
+				.map(h -> h.surroundings(t.overworld())).findFirst().orElse("gone"));
+	}
+
+	/** Herds graze their way over real ground, for as long as a day is light, and one of each is chased over it. */
+	private void hills() {
+		server.runCommand("gamerule advance_time false");
+		// to the largest herd near, not chickens
+		Point big = server.computeOnServer(s -> Herds.of(s.overworld()).all().stream()
+				.max(java.util.Comparator.comparingInt(h -> h.size() + (h.speciesId().getPath().equals("chicken") ? -20 : 0))).orElseThrow().centre());
+		teleport(big);
+		long wait = time();
+		while (server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().noneMatch(h -> h.isLoaded() && h.centre().distance(big) < 60))
+				&& time() - wait < 600) context.waitTicks(10);
+		fastSeconds(5);
+		var ids = server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(Herd::isLoaded).map(Herd::id).toList());
+		Map<java.util.UUID, List<Point>> stops = new java.util.HashMap<>();
+		for (int i = 0; i < 90; i++) {
+			fastSeconds(10);
+			run(level -> Herds.of(level).all().stream().filter(h -> ids.contains(h.id())).forEach(h -> {
+				var list = stops.computeIfAbsent(h.id(), k -> new java.util.ArrayList<>());
+				list.add(h.centre());
+			}));
+		}
+		int moved = 0;
+		for (var id : ids) {
+			var list = stops.getOrDefault(id, List.of());
+			String line = server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(h -> h.id().equals(id))
+					.map(h -> h.speciesId().getPath() + " " + h.size() + ", lifted " + h.lifted + ", left behind " + h.leftBehind
+							+ (h.penned() ? ", shut in" : "") + ", slowest search " + Math.round(h.slowestSurvey) + " ms").findFirst().orElse("gone"));
+			double walked = 0;
+			StringBuilder minutes = new StringBuilder();
+			for (int i = 6; i < list.size(); i += 6) {
+				double step = list.get(i).distance(list.get(i - 6));
+				walked += step;
+				minutes.append(" %.0f".formatted(step));
+			}
+			report("15 minutes in the hills: %s, walked %.0f blocks, by minute%s", line, walked, minutes);
+			if (walked > 25) moved++;
+			if (walked <= 25) report("    why so little: %s", (Object) why(id));
+		}
+		if (moved < ids.size()) throw new AssertionError("herds stand still");
+		run(level -> Herds.of(level).all().stream().filter(Herd::isLoaded).filter(h -> !h.animals().isEmpty()).forEach(h -> {
+			Animal a = h.animals().getFirst();
+			var wolf = net.minecraft.world.entity.EntityTypes.WOLF.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			wolf.snapTo(a.getX() + 2, a.getY(), a.getZ(), 0, 0);
+			level.addFreshEntity(wolf);
+			a.hurtServer(level, level.damageSources().mobAttack(wolf), 1);
+		}));
+		int before = animals();
+		for (int s = 5; s <= 60; s += 5) {
+			fastSeconds(5);
+			if (s % 15 != 0) continue;
+			report("%d s after a fright: %s", s, server.computeOnServer(t -> Herds.of(t.overworld()).all().stream().filter(Herd::isLoaded)
+					.map(h -> "%s %d%s, furthest %.0f".formatted(h.speciesId().getPath(), h.size(), h.alarmed() ? " alarmed" : "",
+							h.animals().stream().mapToDouble(a -> new Point(a.getX(), a.getZ()).distance(h.centre())).max().orElse(0))).toList()).toString());
+		}
+		report("animals in herds %d, before %d; outside herds %d", animals(), before, outside());
+		if (animals() < before - 6) throw new AssertionError("herds fall apart when they flee");
 	}
 
 	/** Five minutes in one place: the game's own way of adding animals must stay off. */

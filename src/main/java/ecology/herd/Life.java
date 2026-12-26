@@ -62,6 +62,7 @@ final class Life {
 			Species species = Herds.species(level, herd.speciesId());
 			if (species == null || herd.size() == 0) continue;
 			breed(level, herd, species);
+			if (herd.alarmed()) continue;
 			if (now < herd.restsUntil() || herd.travelling() || herd.lure() != null) continue;
 			if (taken == null) taken = taken();
 			decide(level, herd, species, taken);
@@ -136,7 +137,7 @@ final class Life {
 		return herds.add(species.getKey().identifier(), at, animals - calves, calves, AgeableMob.BABY_START_AGE);
 	}
 
-	private static Holder<Biome> biome(ServerLevel level, Point p) {
+	static Holder<Biome> biome(ServerLevel level, Point p) {
 		return level.getChunkSource().getGenerator().getBiomeSource().createCachingResolver(level.getChunkSource().randomState())
 				.getNoiseBiome(QuartPos.fromBlock((int) Math.floor(p.x())), QuartPos.fromBlock(level.getSeaLevel()), QuartPos.fromBlock((int) Math.floor(p.z())));
 	}

@@ -5,6 +5,6 @@
 	"name": "Ecology tests",
 	"environment": "*",
 	"entrypoints": {
-		"fabric-client-gametest": ["ecology.test.HerdTest", "ecology.test.WildTest", "ecology.test.BaitTest", "ecology.test.PenTest", "ecology.test.LifeTest"]
+		"fabric-client-gametest": ["ecology.test.HerdTest", "ecology.test.WildTest", "ecology.test.BaitTest", "ecology.test.PenTest", "ecology.test.LifeTest", "ecology.test.AlarmTest"]
 	}
 }

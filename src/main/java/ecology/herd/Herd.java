@@ -47,6 +47,11 @@ public final class Herd {
 	private static final double TROT = 1.8;
 	/** An animal this far from the rest has been cut off. It stays behind as an ordinary animal. */
 	private static final double CUT_OFF = 48;
+	/** After a flight they get this many seconds to find each other. */
+	private static final int GATHER = 40;
+	/** A resting herd grazes its way around a place this far to each side, moving on after so many seconds. */
+	private static final double PASTURE = 40;
+	private static final int GRAZE_SHORT = 90, GRAZE_LONG = 240;
 	private static final int STUCK = 45;
 	private static final float LEFT_BEHIND = 0.05F;
 	/** Blocks per second towards bait, at least. */
@@ -68,7 +73,9 @@ public final class Herd {
 			Codec.DOUBLE.fieldOf("written_at").forGetter(h -> h.writtenAt),
 			Codec.LONG.optionalFieldOf("rests_until", 0L).forGetter(h -> h.restsUntil),
 			Codec.BOOL.optionalFieldOf("penned", false).forGetter(h -> h.penned),
-			Codec.BOOL.optionalFieldOf("thrives", true).forGetter(h -> h.thrives)
+			Codec.BOOL.optionalFieldOf("thrives", true).forGetter(h -> h.thrives),
+			Codec.BOOL.optionalFieldOf("grazing", false).forGetter(h -> h.grazing),
+			POINT_CODEC.optionalFieldOf("pasture").forGetter(h -> Optional.ofNullable(h.pasture))
 	).apply(i, Herd::new));
 
 	private final UUID id;
@@ -85,6 +92,17 @@ public final class Herd {
 	private boolean penned;
 	/** Whether it had everything it needs to breed when that was last looked at. */
 	private boolean thrives;
+
+	/** On a short walk around its pasture, not on a journey. */
+	private boolean grazing;
+	/** Middle of the place where it rests; not known until it first moves there. */
+	private @Nullable Point pasture;
+	private long grazesAt;
+
+	private @Nullable Alarm alarm;
+	/** Where it was going when it was frightened. */
+	private @Nullable Point interrupted;
+	private long calmSince = -GATHER;
 
 	/** Entities while loaded, null while not. */
 	private Map<Animal, Place> loaded;
@@ -122,7 +140,7 @@ public final class Herd {
 	}
 
 	Herd(UUID id, Identifier speciesId, List<Member> members, List<Point> corners, double progress, double writtenAt,
-			long restsUntil, boolean penned, boolean thrives) {
+			long restsUntil, boolean penned, boolean thrives, boolean grazing, Optional<Point> pasture) {
 		this.id = id;
 		this.speciesId = speciesId;
 		this.members = new ArrayList<>(members);
@@ -132,6 +150,8 @@ public final class Herd {
 		this.restsUntil = restsUntil;
 		this.penned = penned;
 		this.thrives = thrives;
+		this.grazing = grazing;
+		this.pasture = pasture.orElse(null);
 	}
 
 	public UUID id() {
@@ -162,8 +182,27 @@ public final class Herd {
 		return route;
 	}
 
+	/** On its way to another place. Walking around its pasture does not count. */
 	public boolean travelling() {
+		return !grazing && underway();
+	}
+
+	private boolean underway() {
 		return progress < route.length() - 1;
+	}
+
+	public boolean grazing() {
+		return grazing;
+	}
+
+	/** Whether it is running from a hunter or standing against one. */
+	public boolean alarmed() {
+		return alarm != null;
+	}
+
+	void alarm(Alarm alarm) {
+		this.alarm = alarm;
+		interrupted = travelling() ? route.pointAt(route.length()) : null;
 	}
 
 	public boolean penned() {
@@ -191,6 +230,8 @@ public final class Herd {
 	void follow(Route next) {
 		boolean moved = Math.abs(progress - writtenAt) > 1;
 		route = next;
+		grazing = false;
+		pasture = null;
 		progress = 0;
 		writtenAt = moved ? -100 : 0;   // written positions stay as good or as old as they were
 		lead = surveyed = 0;
@@ -201,16 +242,17 @@ public final class Herd {
 
 	/** One second passes. Returns false when the herd is gone. */
 	boolean tick(ServerLevel level, Species species, long now, double playerDistance, double loadAt) {
-		boolean arriving = travelling();
+		boolean arriving = underway();
 		travel = species.travel();
 		awake = level.isBrightOutside();
 		clock = level.getGameTime() / TICKS;
 
 		if (loaded == null) {
-			if (awake && travelling()) {
+			if (!penned) graze(level, species, now);
+			if (awake && underway()) {
 				progress = Math.min(progress + travel.averageSpeed(), route.length());
 				double lost = travel.averageSpeed() * travel.lostPer1000Blocks() / 1000;
-				if (members.size() > 2 && level.getRandom().nextDouble() < lost * members.size()) {
+				if (!grazing && members.size() > 2 && level.getRandom().nextDouble() < lost * members.size()) {
 					members.remove(level.getRandom().nextInt(members.size()));
 					leftBehind++;
 				}
@@ -219,21 +261,82 @@ public final class Herd {
 			if (!penned) members.replaceAll(m -> m.older(TICKS));
 			if (playerDistance <= loadAt) load(level, species);
 		} else {
-			releaseStrays();
-			followBait(species, now);
-			survey();
-			walk();
+			if (alarm != null && !alarm.active()) calm(level, species, now);
+			if (alarm != null) {
+				if (!loaded.isEmpty()) follow(new Route(List.of(Alarm.middle(List.copyOf(loaded.keySet())))));
+			} else {
+				releaseStrays(now - calmSince < GATHER ? CUT_OFF * 2 : CUT_OFF);
+				followBait(species, now);
+				if (!penned && lure == null) graze(level, species, now);
+				survey();
+				walk();
+			}
 			// for a moment after a player jumps elsewhere the land around counts as asleep; that alone is no reason to go
 			asleep = canStandHere(level) ? 0 : asleep + 1;
 			boolean leave = playerDistance > loadAt + 14 || asleep >= 3;
 			if (asleep == 0 && (leave || --untilLook <= 0)) look(level, species);
-			if (leave) unload();
+			if (leave) {
+				if (alarm != null) calm(level, species, now);
+				unload();
+			}
 		}
-		if (arriving && !travelling()) {
+		if (arriving && !underway() && grazing) {
+			grazing = false;
+			grazesAt = now + untilGrazing(level.getRandom());
+		} else if (arriving && !underway() && alarm == null) {
 			rest(now + Herds.DAY * 2 + level.getRandom().nextInt(4 * Herds.DAY));
 			if (loaded == null) thrives = true;   // it only travels to land that suits it
 		}
 		return size() > 0;
+	}
+
+	/** The hunter is gone. The herd goes on with its journey, or grazes further on, away from where it was hunted. */
+	private void calm(ServerLevel level, Species species, long now) {
+		Point hunted = new Point(alarm.hunter().getX(), alarm.hunter().getZ());
+		boolean ran = !alarm.ring();
+		alarm = null;
+		calmSince = now;
+		Point here = centre();
+		if (interrupted != null) {
+			follow(Herds.plan(level, here, interrupted, species));
+			interrupted = null;
+		} else if (ran) {
+			double far = Math.max(hunted.distance(here), 1);
+			pasture = here.plus((here.x() - hunted.x()) / far * PASTURE, (here.z() - hunted.z()) / far * PASTURE);
+			grazesAt = now + GATHER;
+		}
+	}
+
+	/** While it rests, it moves on to fresh ground a few times a day. */
+	private void graze(ServerLevel level, Species species, long now) {
+		if (underway() || !awake) return;
+		RandomSource random = level.getRandom();
+		if (grazesAt == 0) grazesAt = now + 1 + random.nextInt(loaded != null ? GRAZE_SHORT : Herds.DAY);
+		if (now < grazesAt) return;
+		Point here = centre(), middle = pasture != null ? pasture : here;
+		for (int tries = 0; tries < 8; tries++) {
+			double angle = random.nextDouble() * 2 * Math.PI, far = Math.sqrt(random.nextDouble()) * PASTURE;
+			Point to = middle.plus(Math.cos(angle) * far, Math.sin(angle) * far);
+			if (here.distance(to) < PASTURE / 2 || here.distance(to) > PASTURE * 2 || Life.biome(level, to).is(species.avoids())) continue;
+			Route way = new Route(List.of(here, to));
+			if (loaded != null) {
+				if (!terrain.known(to) || terrain.water(Mth.floor(to.x()), Mth.floor(to.z())) || Math.abs(terrain.height(to) - terrain.footing(here)) > 10) continue;
+				way = terrain.plan(scout, here, to, true);
+				// searching is dear, so only one a second
+				if (way.pointAt(way.length()).distance(to) > 4 || way.length() > here.distance(to) * 1.6 || way.length() < 8 || !terrain.surveyed(way.pointAt(way.length()))) break;
+			}
+			follow(way);
+			surveyed = loaded != null ? way.length() : 0;
+			grazing = true;
+			pasture = middle;
+			return;
+		}
+		grazesAt = now + (loaded != null ? 5 : untilGrazing(random));
+	}
+
+	/** Several times a day in sight; unseen about once a day, so that a herd is never twice in the same spot. */
+	private int untilGrazing(RandomSource random) {
+		return loaded != null ? GRAZE_SHORT + random.nextInt(GRAZE_LONG - GRAZE_SHORT) : Herds.DAY / 2 + random.nextInt(Herds.DAY / 2);
 	}
 
 	private boolean canStandHere(ServerLevel level) {
@@ -287,6 +390,7 @@ public final class Herd {
 		surveyed = lead;
 		asleep = 0;
 		untilLook = 2;
+		grazesAt = 0;
 		if (species.entity().create(level, EntitySpawnReason.LOAD) instanceof Animal animal) scout = animal;
 		loaded = animals;
 	}
@@ -295,7 +399,7 @@ public final class Herd {
 	static Herd of(ServerLevel level, Identifier id, Species species, List<Animal> animals, long restsUntil, boolean penned) {
 		Point middle = new Point(animals.stream().mapToDouble(Entity::getX).average().orElseThrow(),
 				animals.stream().mapToDouble(Entity::getZ).average().orElseThrow());
-		Herd herd = new Herd(UUID.randomUUID(), id, List.of(), List.of(middle), 0, 0, restsUntil, penned, true);
+		Herd herd = new Herd(UUID.randomUUID(), id, List.of(), List.of(middle), 0, 0, restsUntil, penned, true, false, Optional.empty());
 		herd.travel = species.travel();
 		herd.terrain = new Terrain(level);
 		herd.wake(level, species, new IdentityHashMap<>());
@@ -333,7 +437,7 @@ public final class Herd {
 		}
 		List<Member> half = new ArrayList<>();
 		for (int i = members.size() - 1; i > 0; i -= 2) half.add(members.remove(i));
-		return new Herd(UUID.randomUUID(), speciesId, half, List.of(centre()), 0, Math.abs(progress - writtenAt) > 1 ? -100 : 0, restsUntil, false, thrives);
+		return new Herd(UUID.randomUUID(), speciesId, half, List.of(centre()), 0, Math.abs(progress - writtenAt) > 1 ? -100 : 0, restsUntil, false, thrives, false, Optional.empty());
 	}
 
 	int adults() {
@@ -472,11 +576,11 @@ public final class Herd {
 	}
 
 	/** Animals a player has claimed, or that got cut off, must not vanish with the herd. */
-	private void releaseStrays() {
+	private void releaseStrays(double cutOff) {
 		Point c = centre();
 		for (Animal a : List.copyOf(loaded.keySet())) {
 			if (HerdAnimal.claimed(a)) release(a);
-			else if (position(a).distance(c) > CUT_OFF) stray(a);
+			else if (position(a).distance(c) > cutOff) stray(a);
 		}
 	}
 
@@ -505,10 +609,11 @@ public final class Herd {
 		}
 		follow(new Route(List.of(new Point(x / loaded.size(), z / loaded.size()))));
 		rest(now + Herds.DAY * 2);
+		grazesAt = now + GRAZE_LONG;
 	}
 
 	private boolean walking() {
-		return awake && travelling() && (travel.walking(clock) || steep());
+		return awake && underway() && (travel.walking(clock) || steep());
 	}
 
 	/** Whether the herd is on a mountainside or a cliff: no place to stop and graze, animals would wander off the ledge. */
@@ -524,7 +629,7 @@ public final class Herd {
 
 	/** Replaces the next stretch of the route with one that goes around cliffs, trunks and water. */
 	private void survey() {
-		if (!travelling() || surveyed >= route.length() || surveyed - lead > SURVEY_AHEAD) return;
+		if (!underway() || surveyed >= route.length() || surveyed - lead > SURVEY_AHEAD) return;
 		long start = System.nanoTime();
 		double to = Math.min(lead + SURVEY, route.length());
 		while (to > lead + SURVEY_AHEAD && !terrain.known(route.pointAt(to))) to -= 8;
@@ -538,7 +643,7 @@ public final class Herd {
 	}
 
 	private void walk() {
-		if (loaded.isEmpty() || !travelling()) return;
+		if (loaded.isEmpty() || !underway()) return;
 		double[] at = new double[loaded.size()];
 		int i = 0;
 		for (Map.Entry<Animal, Place> e : List.copyOf(loaded.entrySet())) {
@@ -564,7 +669,7 @@ public final class Herd {
 		Arrays.sort(at);
 		double middle = at[at.length / 2];
 		// the front waits when the herd falls behind; near the end everyone counts as arrived
-		if (walking() && lead - middle < travel.length() + 6) lead = Math.min(lead + travel.walkSpeed(), surveyed);
+		if (walking() && lead - middle < travel.length() + 6) lead = Math.min(lead + travel.walkSpeed() * (grazing ? 0.5 : 1), surveyed);
 		if (lead >= route.length() && middle > route.length() - travel.length()) middle = route.length();
 		progress = Math.max(progress, middle);
 	}
@@ -602,15 +707,15 @@ public final class Herd {
 
 	public boolean shouldMove(Animal animal) {
 		Place p = loaded == null ? null : loaded.get(animal);
-		if (p == null) return false;
+		if (p == null || alarm != null) return false;
 		// not all in one spot: those further back in the herd also stop further back
 		if (lure != null) return animal.distanceTo(lure) > 3 + p.lag / 4;
-		if (!travelling()) return position(animal).distance(centre()) > travel.length();
+		if (!underway()) return position(animal).distance(centre()) > travel.length();
 		return behind(p) > travel.length() || walking() && behind(p) > 1.5;
 	}
 
 	private double next(Place p) {
-		return travelling() ? Math.min(p.at + 8, Math.max(lead - p.lag, 0)) : progress;
+		return underway() ? Math.min(p.at + 8, Math.max(lead - p.lag, 0)) : progress;
 	}
 
 	/** Where to go next: a few steps along the trail, so the way around obstacles is the route's. */
@@ -647,6 +752,21 @@ public final class Herd {
 				p.at, lead, a.getX(), a.getY(), a.getZ(), to.x(), terrain.footing(to), to.z(),
 				shouldMove(a), path == null ? "none" : path.getNextNodeIndex() + "/" + path.getNodeCount() + " to " + path.getEndNode()
 				+ (path.canReach() ? "" : " (falls short)"), a.isInWater(), a.onGround(), a.getHealth());
+	}
+
+	/** For tests: what it finds in eight directions when it looks for fresh ground. */
+	public String surroundings(ServerLevel level) {
+		if (loaded == null) return "not loaded";
+		Point here = centre();
+		StringBuilder text = new StringBuilder("awake %s, at %.0f %d %.0f, animals at %s;".formatted(awake, here.x(), terrain.footing(here), here.z(),
+				loaded.keySet().stream().map(a -> a.getBlockX() + " " + a.getBlockY() + " " + a.getBlockZ() + (a.isInWater() ? " wet" : "")).toList()));
+		for (int i = 0; i < 8; i++) {
+			Point to = here.plus(Math.cos(i * Math.PI / 4) * 24, Math.sin(i * Math.PI / 4) * 24);
+			Route way = terrain.plan(scout, here, to, true);
+			text.append(" [height %d%s, way of %.0f ends %.0f short]".formatted(terrain.height(to), terrain.water(Mth.floor(to.x()), Mth.floor(to.z())) ? " water" : "",
+					way.length(), way.pointAt(way.length()).distance(to)));
+		}
+		return text.toString();
 	}
 
 	/** For tests and commands. */

@@ -39,9 +39,13 @@ First part: herds that live in the world, travel, breed and can be domesticated,
   `src/main/resources/data/ecology/ecology/species/<name>.json` (home, biomes to avoid, speed, rests, herd size on the move,
   share lost on the way, bait, how many live together, how much space they need). A new species needs a file there, no code.
 - **Baits.** Hold the right bait and animals within 24 blocks follow you. One muskox that notices brings its herd. The herd
-  forgets its journey and stays where you leave it. Bait is not used up.
+  forgets its journey and stays around where you leave it. Bait is not used up.
 - **Dead is dead.** Herds are made together with new land, one for most squares of 192 blocks and more near the start.
   Minecraft adds no animals of these six species later. In a world that already exists, the animals that are there form herds.
+- **Grazing.** A resting herd does not stand still: by day it grazes its way around a place about 80 blocks across.
+- **Fleeing.** When one animal is hurt, or a wolf that is after them comes within 4 blocks, the whole herd runs the same way
+  and grazes elsewhere afterwards; a herd on a journey goes on with it. Not all look up at the same moment, so a wolf
+  sometimes gets one. Muskox do not run: four adults or more stand in a ring, calves inside, and butt whoever comes close.
 - **Neighbours move in.** A herd grows slowly, splits when it is full, and half of it looks for free land. A herd with fewer
   than four animals looks for others to join. Where a large area stays empty for ten days of the game, a herd walks in from
   land nobody has seen.
@@ -75,7 +79,7 @@ Glow lichen stands in until the mod has its own tundra lichen (`tags/item/muskox
 
 ## Not there yet
 
-- No food, lichen, wolves or bears. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
+- No food, lichen or bears, and wolves are still Minecraft's own: never full, and only after sheep. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
   have been tried out in a separate simulation, not in the game yet.
 - Muskox model, textures, bait icons and sounds are placeholders.
 - In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks

@@ -1,12 +1,14 @@
 package ecology.mixin;
 
 import ecology.Ecology;
+import ecology.entity.AlarmGoal;
 import ecology.entity.BaitGoal;
 import ecology.entity.Domestic;
 import ecology.entity.GroupGoal;
 import ecology.entity.HerdAnimal;
 import ecology.entity.HerdGoal;
 import ecology.entity.HomeGoal;
+import ecology.herd.Alarm;
 import ecology.herd.Herd;
 import ecology.species.Species;
 import net.minecraft.core.Holder;
@@ -16,6 +18,7 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -38,6 +41,11 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 	private boolean learned;
 	@Unique
 	private long strayUntil;
+	@Unique
+	private @Nullable Alarm alarm;
+	/** Blocks at which it notices a hunter that is after its kind. */
+	@Unique
+	private static final double NOTICE = 4;
 	@Shadow
 	private @Nullable EntityReference<ServerPlayer> loveCause;
 
@@ -75,10 +83,32 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 		if (learned) return;
 		learned = true;
 		Animal self = (Animal) (Object) this;
+		goalSelector.addGoal(0, new AlarmGoal(self));
 		goalSelector.addGoal(3, new HerdGoal(self));
 		species.bait().ifPresent(bait -> goalSelector.addGoal(3, new BaitGoal(self, bait.value())));
 		goalSelector.addGoal(4, new HomeGoal(self));
 		goalSelector.addGoal(5, new GroupGoal(self, species.travel().length()));
+	}
+
+	@Override
+	public @Nullable Alarm ecology$alarm() {
+		return alarm;
+	}
+
+	@Override
+	public void ecology$setAlarm(@Nullable Alarm alarm) {
+		this.alarm = alarm;
+	}
+
+	@Inject(method = "aiStep", at = @At("TAIL"))
+	private void ecology$watch(CallbackInfo info) {
+		if (!learned || !(level() instanceof ServerLevel level) || (tickCount + getId()) % 20 != 0) return;
+		Animal self = (Animal) (Object) this;
+		if (Alarm.of(self) != null) return;
+		for (Mob mob : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(NOTICE), m -> m.getTarget() != null && m.getTarget().getType() == getType())) {
+			Alarm.raise(level, self, mob);
+			return;
+		}
 	}
 
 	@Override
@@ -96,14 +126,14 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 		if (loveCause != null && learned) Domestic.bred((Animal) (Object) this, partner, offspring);
 	}
 
-	/** Where people take a domesticated animal, that becomes home. */
+	/** Where people take a domesticated animal, that becomes home. Where a wolf chases it does not. */
 	@Inject(method = "aiStep", at = @At("TAIL"))
 	private void ecology$moved(CallbackInfo info) {
 		if (level().isClientSide() || tickCount % 20 != 0) return;
 		Animal self = (Animal) (Object) this;
 		if (!Domestic.is(self)) return;
 		var home = Domestic.home(self);
-		if (home == null || isLeashed() || isPassenger() || isVehicle() || home.distSqr(blockPosition()) > 64 * 64) Domestic.settle(self);
+		if (home == null || isLeashed() || isPassenger() || isVehicle() || home.distSqr(blockPosition()) > 256 * 256) Domestic.settle(self);
 	}
 
 	@Override

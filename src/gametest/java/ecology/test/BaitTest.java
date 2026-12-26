@@ -172,14 +172,16 @@ public class BaitTest extends GameTest {
 		server.runCommand("fill 28 -60 18 34 -60 24 oak_fence");
 		server.runCommand("fill 29 -60 19 33 -60 23 air");
 		for (int i = 0; i < 2; i++) server.runCommand("summon minecraft:cow 31 -60 " + (20 + i));
-		double before = spread();
-		for (int i = 0; i < 6; i++) {
+		double before = spread(), after = 0;
+		// they stroll about, so one look says little: the average of the last two minutes
+		for (int i = 0; i < 12; i++) {
 			fastSeconds(20);
+			if (i >= 6) after += spread() / 6;
 			report("    cows %s", String.valueOf(server.<List<String>, RuntimeException>computeOnServer(l -> animals(l.overworld()).stream().map(e -> "%d:%.0f,%.0f".formatted(e.getId(), e.getX(), e.getZ())).toList())));
 		}
 		long penned = all("cow").stream().filter(p -> p.x() > 28 && p.x() < 35 && p.z() > 18 && p.z() < 25).count();
-		report("free cows: %.0f blocks apart, %.0f two minutes later; %d still in the pen", before, spread(), penned);
-		if (spread() > before * 0.75) throw new AssertionError("cows did not group");
+		report("free cows: %.0f blocks apart, %.0f two to four minutes later; %d still in the pen", before, after, penned);
+		if (after > before * 0.75) throw new AssertionError("cows did not group");
 		if (penned != 2) throw new AssertionError("pen holds " + penned);
 	}
 

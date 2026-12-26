@@ -62,7 +62,7 @@ public final class HerdCommands {
 			String line = "%s: %d animals at %.0f, %.0f, %s, %s".formatted(h.speciesId(), h.size(), p.x(), p.z(),
 					h.isLoaded() ? "loaded" : "unloaded",
 					h.travelling() ? "%.0f of %.0f blocks".formatted(h.progress(), h.route().length())
-							: (h.penned() ? "shut in" : "resting") + (h.thrives() ? "" : ", missing something"));
+							: (h.alarmed() ? "alarmed" : h.penned() ? "shut in" : h.grazing() ? "grazing" : "resting") + (h.thrives() ? "" : ", missing something"));
 			source.sendSuccess(() -> Component.literal(line), false);
 		}
 		if (herds.isEmpty()) source.sendSuccess(() -> Component.literal("No herds"), false);

@@ -1,5 +1,6 @@
 package ecology.entity;
 
+import ecology.herd.Alarm;
 import ecology.herd.Herd;
 import ecology.species.Species;
 import net.minecraft.world.entity.animal.Animal;
@@ -20,6 +21,10 @@ public interface HerdAnimal {
 	void ecology$stray(long until);
 
 	long ecology$strayUntil();
+
+	@Nullable Alarm ecology$alarm();
+
+	void ecology$setAlarm(@Nullable Alarm alarm);
 
 	/** Teaches the animal the behaviour of its species. Doing it again changes nothing. */
 	void ecology$learn(Species species);

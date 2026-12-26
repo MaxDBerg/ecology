@@ -23,10 +23,11 @@ import net.minecraft.world.level.biome.Biome;
  * @param range  biomes it can live in
  * @param avoids biomes it crosses only when there is no reasonable way around
  * @param bait   item that makes it follow whoever holds it
+ * @param standsGround whether the adults stand in a ring around the calves when a hunter comes, instead of running
  * @param size   how many live together, and what they need
  */
 public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> range, TagKey<Biome> avoids,
-                      Optional<Holder<Item>> bait, Size size, Travel travel) {
+                      Optional<Holder<Item>> bait, boolean standsGround, Size size, Travel travel) {
 	public static final ResourceKey<Registry<Species>> REGISTRY = ResourceKey.createRegistryKey(Ecology.id("species"));
 
 	/**
@@ -64,6 +65,7 @@ public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> ra
 			TagKey.codec(Registries.BIOME).fieldOf("range").forGetter(Species::range),
 			TagKey.codec(Registries.BIOME).fieldOf("avoids").forGetter(Species::avoids),
 			BuiltInRegistries.ITEM.holderByNameCodec().optionalFieldOf("bait").forGetter(Species::bait),
+			Codec.BOOL.optionalFieldOf("stands_ground", false).forGetter(Species::standsGround),
 			SIZE_CODEC.fieldOf("herd").forGetter(Species::size),
 			TRAVEL_CODEC.fieldOf("travel").forGetter(Species::travel)
 	).apply(i, Species::new));

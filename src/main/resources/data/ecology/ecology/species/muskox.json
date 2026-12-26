@@ -4,6 +4,7 @@
 	"range": "ecology:muskox_home",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:muskox_bait",
+	"stands_ground": true,
 	"herd": {
 		"common": 10,
 		"smallest": 8,
