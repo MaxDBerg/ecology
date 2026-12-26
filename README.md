@@ -15,6 +15,17 @@
 >
 > This is an unofficial fan project. Klei_Wright has not made, checked or approved it.
 
+## Made with AI
+
+This mod is created with AI: Claude, by Anthropic.
+
+- **AI:** all code and tests, the muskox model, all textures and icons (drawn by scripts the AI wrote), the technical
+  solutions, and the texts, this page included.
+- **Human (MaxDBerg):** started the project, chose Klei_Wright's idea to build on, and decides what the mod should do and how it
+  should behave, such as herds that travel while nobody is near and the bait bags.
+
+Whether that is a problem is up to you. You should know it before you use the mod.
+
 Fabric mod for Minecraft 26.4.1. Goal: every biome has its own ecology, and it goes on when nobody is looking.
 First part: herds that travel, and baits.
 
@@ -82,5 +93,5 @@ The game tests need Windows, Git Bash and Python.
 MIT, see `LICENSE`. That covers the files in this repository: code, model, textures and icons are made for this mod.
 Nothing from Klei_Wright's Tundra Game Drop Assets is included. That pack has its own license, CC-BY-NC-SA-4.0: credit the
 author, no commercial use, share changes under the same license.
- Not an official Minecraft product; not approved by or
-associated with Mojang or Microsoft.
+
+Not an official Minecraft product; not approved by or associated with Mojang or Microsoft.
