@@ -1,5 +1,20 @@
 # Ecology
 
+> ## This is not our original idea
+>
+> This mod is highly inspired by **Klei_Wright** and the video
+> **[How can we make Minecraft feel alive? (It isn't structures)](https://www.youtube.com/watch?v=cBmt2FNP1Ug)**.
+> Watch it first: it explains the idea better than this page does.
+>
+> Klei_Wright also made the art for it and shares it for others to build with:
+> **[Tundra Game Drop Assets](https://www.planetminecraft.com/texture-pack/tundra-game-drop-assets/)**
+> (CC-BY-NC-SA-4.0, with credit there to Parrie43's Prettier Cows).
+>
+> From the video: a living tundra, muskox that keep together in herds, lichen that grows and is grazed, polar bears that hunt
+> the herds, and animals that recover or die out by themselves. Part of that is built here so far, see below.
+>
+> This is an unofficial fan project. Klei_Wright has not made, checked or approved it.
+
 Fabric mod for Minecraft 26.4.1. Goal: every biome has its own ecology, and it goes on when nobody is looking.
 First part: herds that travel, and baits.
 
@@ -64,5 +79,8 @@ The game tests need Windows, Git Bash and Python.
 
 ## License
 
-MIT, see `LICENSE`. Code, model, textures and icons are made for this mod. Not an official Minecraft product; not approved by or
+MIT, see `LICENSE`. That covers the files in this repository: code, model, textures and icons are made for this mod.
+Nothing from Klei_Wright's Tundra Game Drop Assets is included. That pack has its own license, CC-BY-NC-SA-4.0: credit the
+author, no commercial use, share changes under the same license.
+ Not an official Minecraft product; not approved by or
 associated with Mojang or Microsoft.

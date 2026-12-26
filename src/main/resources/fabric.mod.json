@@ -3,7 +3,7 @@
 	"id": "ecology",
 	"version": "${version}",
 	"name": "Ecology",
-	"description": "Animals that keep living when nobody is looking.",
+	"description": "Animals that keep living when nobody is looking. Highly inspired by Klei_Wright's video \"How can we make Minecraft feel alive?\": https://www.youtube.com/watch?v=cBmt2FNP1Ug",
 	"authors": ["MaxDBerg"],
 	"contact": {
 		"sources": "https://github.com/MaxDBerg/ecology",
