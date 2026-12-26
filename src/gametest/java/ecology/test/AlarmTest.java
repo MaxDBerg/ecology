@@ -19,6 +19,8 @@ import net.minecraft.world.entity.animal.wolf.Wolf;
 /** A herd reacts as one to a hunter, and a resting herd does not stand still all day. */
 @SuppressWarnings("UnstableApiUsage")
 public class AlarmTest extends GameTest {
+	private net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave save;
+
 	@Override
 	void play() {
 		try (TestSingleplayerContext game = context.worldBuilder().create()) {
@@ -33,6 +35,14 @@ public class AlarmTest extends GameTest {
 			if (part("ring")) ring();
 			if (part("journey")) journey();
 			if (part("graze")) graze();
+			if (part("memory")) memory();
+			if (part("reopen")) killOne("sheep");
+			save = game.getWorldSave();
+		}
+		if (part("reopen")) try (TestSingleplayerContext game = save.open()) {
+			server = game.getServer();
+			waitForHerd();
+			expect(compute(h -> h.remembered() == 1 && h.upset()) && fears(), "after closing and opening the world the herd still knows who it was");
 		}
 	}
 
@@ -52,7 +62,10 @@ public class AlarmTest extends GameTest {
 		clear();
 		run(level -> Herds.of(level).add(Ecology.id(species), new Point(20, 20), adults, calves, -24000));
 		fastSeconds(4);
-		expect(compute(h -> h.isLoaded() && h.size() == adults + calves), "a herd of " + (adults + calves) + " " + species);
+		String found = server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().map(h -> h.size() + (h.isLoaded() ? " loaded" : " not loaded")
+				+ (h.alarmed() ? " alarmed" : "") + " at " + h.centre()).toList().toString() + ", player at " + s.overworld().players().getFirst().position()
+				+ ", land awake " + s.overworld().isPositionEntityTicking(new BlockPos(20, -60, 20)));
+		expect(compute(h -> h.isLoaded() && h.size() == adults + calves), "a herd of " + (adults + calves) + " " + species + ": " + found);
 	}
 
 	private void wolf(double x, double z, boolean attack) {
@@ -177,6 +190,90 @@ public class AlarmTest extends GameTest {
 		run(level -> StreamSupport.stream(level.getAllEntities().spliterator(), false).filter(e -> e instanceof Wolf).toList().forEach(Entity::discard));
 		for (int i = 0; i < 40 && compute(Herd::travelling); i++) fastSeconds(10);
 		expect(centre().distance(new Point(20, 90)) < 30 && size() == 9, "%d arrive, %.0f blocks from the goal".formatted(size(), centre().distance(new Point(20, 90))));
+	}
+
+	private boolean fears() {
+		return server.computeOnServer(s -> herd(s.overworld()).fears(s.overworld().players().getFirst()));
+	}
+
+	/** The player stands so far east of the nearest animal. */
+	private void stand(double away) {
+		Point p = compute(h -> h.animals().stream().map(a -> new Point(a.getX(), a.getZ())).max(java.util.Comparator.comparingDouble(Point::x)).orElseThrow());
+		teleport(p.plus(away, 0));
+		context.waitTicks(3);
+	}
+
+	private void strike(float damage) {
+		run(level -> {
+			var player = level.players().getFirst();
+			herd(level).animals().getFirst().hurtServer(level, level.damageSources().playerAttack(player), damage);
+		});
+	}
+
+	private void killOne(String species) {
+		herdOf(species, 12, 0);
+		stand(5);
+		strike(100);
+		fastSeconds(2);
+		expect(compute(h -> h.size() == 11 && h.alarmed() && h.upset()), "one %s killed by a player: the others are alarmed and stressed".formatted(species));
+	}
+
+	/** People are no threat until they prove to be one. */
+	private void memory() {
+		for (String species : new String[] {"muskox", "sheep"}) {
+			herdOf(species, 12, 0);
+			int calm = 0;
+			for (int i = 0; i < 10; i++) {
+				stand(3);
+				fastSeconds(3);
+				if (!compute(Herd::alarmed)) calm++;
+			}
+			expect(calm == 10, "a stranger 3 blocks from %s: calm %d of 10 times".formatted(species, calm));
+
+			// a wound: careful, not afraid
+			stand(5);
+			strike(1);
+			teleport(new Point(110, 20));
+			fastSeconds(60);
+			expect(compute(h -> !h.alarmed() && !h.upset()) && !fears(), "a minute after a wound calm again");
+			stand(6);
+			Point from = centre(), me = server.computeOnServer(s -> new Point(s.overworld().players().getFirst().getX(), s.overworld().players().getFirst().getZ()));
+			boolean alarmed = false;
+			for (int i = 0; i < 30; i++) {
+				fastSeconds(1);
+				alarmed |= compute(Herd::alarmed);
+			}
+			double near = positions().stream().mapToDouble(me::distance).min().orElseThrow();
+			expect(!alarmed && near > 9, "it walks away from the player without panic: nearest %.0f blocks now, middle moved %.0f".formatted(near, centre().distance(from)));
+			run(level -> level.players().getFirst().setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+					new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Ecology.id(species + "_bait")))));
+			stand(16);
+			fastSeconds(15);
+			expect(compute(h -> h.lure() != null), "but bait still brings it");
+
+			// a death: afraid, for long
+			strike(100);
+			fastSeconds(2);
+			expect(compute(h -> h.lure() == null && h.alarmed()) && fears(), "after a killing bait does not help");
+			teleport(new Point(-100, 20));
+			fastSeconds(40);
+			boolean calmAway = !compute(Herd::alarmed);
+			stand(18);
+			fastSeconds(3);
+			expect(calmAway && compute(Herd::alarmed), "calm with the player gone, alarmed again when they are 18 blocks away");
+			run(level -> level.players().getFirst().setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY));
+
+			for (int days : new int[] {15, 8}) {
+				run(level -> {
+					level.players().getFirst().setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+					for (int i = 0; i < days * Herds.DAY; i++) Herds.of(level).second(level);
+				});
+				run(level -> level.players().getFirst().setGameMode(net.minecraft.world.level.GameType.CREATIVE));
+				boolean after = fears();
+				expect(after == (days == 15), (days == 15 ? "15" : "23") + " days later afraid: " + after);
+			}
+			expect(compute(h -> h.remembered() == 0 && !h.upset()), "and nothing is left of it");
+		}
 	}
 
 	/** Two hours of daylight in sight, then the same unseen. */

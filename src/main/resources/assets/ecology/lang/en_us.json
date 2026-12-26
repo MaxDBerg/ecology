@@ -20,6 +20,8 @@
 	"ecology.need.sky": "no open sky",
 	"ecology.need.company": "no company",
 	"ecology.need.home": "wrong biome",
+	"ecology.need.calm": "stressed",
+	"ecology.no_milk": "%s is stressed and gives no milk",
 	"ecology.domesticated": "domesticated",
 	"ecology.no_calves": "%s will not breed here: %s"
 }

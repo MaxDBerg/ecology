@@ -3,9 +3,10 @@ package ecology;
 import ecology.entity.Domestic;
 import ecology.entity.EcologyEntities;
 import ecology.entity.HerdAnimal;
-import ecology.herd.Alarm;
+import ecology.entity.Stress;
 import ecology.herd.HerdCommands;
 import ecology.herd.Herds;
+import ecology.herd.Witness;
 import ecology.species.Species;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -32,6 +33,7 @@ public class Ecology implements ModInitializer {
 		EcologyEntities.register();
 		EcologyItems.register();
 		Domestic.register();
+		Stress.register();
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (!(entity instanceof Animal animal)) return;
 			Herds.speciesOf(level, entity).ifPresent(species -> {
@@ -39,16 +41,16 @@ public class Ecology implements ModInitializer {
 				Domestic.entered(animal);
 			});
 		});
-		ServerLivingEntityEvents.AFTER_DAMAGE.register((victim, source, dealt, taken, blocked) -> hurt(victim, source));
-		ServerLivingEntityEvents.AFTER_DEATH.register(Ecology::hurt);
+		ServerLivingEntityEvents.AFTER_DAMAGE.register((victim, source, dealt, taken, blocked) -> hurt(victim, source, false));
+		ServerLivingEntityEvents.AFTER_DEATH.register((victim, source) -> hurt(victim, source, true));
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> Herds.of(level).chunkArrived(chunk.getPos(), generated));
 		ServerTickEvents.END_LEVEL_TICK.register(level -> Herds.of(level).tick(level));
 		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> HerdCommands.register(dispatcher));
 	}
 
-	private static void hurt(LivingEntity victim, DamageSource source) {
+	private static void hurt(LivingEntity victim, DamageSource source, boolean killed) {
 		if (victim instanceof Animal animal && victim.level() instanceof ServerLevel level && source.getEntity() instanceof LivingEntity hunter) {
-			Alarm.raise(level, animal, hunter);
+			Witness.hurt(level, animal, hunter, killed);
 		}
 	}
 

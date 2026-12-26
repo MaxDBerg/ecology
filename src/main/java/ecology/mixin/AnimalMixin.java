@@ -8,6 +8,7 @@ import ecology.entity.GroupGoal;
 import ecology.entity.HerdAnimal;
 import ecology.entity.HerdGoal;
 import ecology.entity.HomeGoal;
+import ecology.entity.Stress;
 import ecology.herd.Alarm;
 import ecology.herd.Herd;
 import ecology.species.Species;
@@ -87,6 +88,7 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 		goalSelector.addGoal(3, new HerdGoal(self));
 		species.bait().ifPresent(bait -> goalSelector.addGoal(3, new BaitGoal(self, bait.value())));
 		goalSelector.addGoal(4, new HomeGoal(self));
+		goalSelector.addGoal(5, new Stress.Restless(self));
 		goalSelector.addGoal(5, new GroupGoal(self, species.travel().length()));
 	}
 
@@ -102,8 +104,10 @@ abstract class AnimalMixin extends AgeableMob implements HerdAnimal {
 
 	@Inject(method = "aiStep", at = @At("TAIL"))
 	private void ecology$watch(CallbackInfo info) {
-		if (!learned || !(level() instanceof ServerLevel level) || (tickCount + getId()) % 20 != 0) return;
+		if (!learned || !(level() instanceof ServerLevel level)) return;
 		Animal self = (Animal) (Object) this;
+		if (herd == null) Stress.tick(level, self);
+		if ((tickCount + getId()) % 20 != 0) return;
 		if (Alarm.of(self) != null) return;
 		for (Mob mob : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(NOTICE), m -> m.getTarget() != null && m.getTarget().getType() == getType())) {
 			Alarm.raise(level, self, mob);

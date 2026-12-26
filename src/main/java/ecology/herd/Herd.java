@@ -11,6 +11,7 @@ import ecology.species.Species;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,22 @@ public final class Herd {
 			Codec.DOUBLE.fieldOf("z").forGetter(Point::z)
 	).apply(i, Point::new));
 
+	/** A player who hurt or killed one of them: until when they keep their distance, and until when they run. */
+	private record Grudge(UUID player, long waryUntil, long afraidUntil) {
+		static final Codec<Grudge> CODEC = RecordCodecBuilder.create(i -> i.group(
+				UUIDUtil.CODEC.fieldOf("player").forGetter(Grudge::player),
+				Codec.LONG.fieldOf("wary_until").forGetter(Grudge::waryUntil),
+				Codec.LONG.fieldOf("afraid_until").forGetter(Grudge::afraidUntil)
+		).apply(i, Grudge::new));
+	}
+
+	/** Seconds that they stay wary after a wound, and afraid after each death, up to a limit. */
+	private static final long WARY = 2 * Herds.DAY, AFRAID = 20 * Herds.DAY, AFRAID_MOST = 60 * Herds.DAY;
+	/** Blocks at which they run from someone they fear, and walk away from someone they do not trust. */
+	private static final double FEARED = 24, DISTRUSTED = 10;
+	/** Seconds without calves after a death they saw. Wolves are part of life. */
+	private static final long UPSET_BY_PLAYER = 3 * Herds.DAY, UPSET_BY_HUNTER = Herds.DAY, UPSET_MOST = 10 * Herds.DAY;
+
 	static final Codec<Herd> CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("id").forGetter(h -> h.id),
 			Identifier.CODEC.fieldOf("species").forGetter(h -> h.speciesId),
@@ -75,7 +92,9 @@ public final class Herd {
 			Codec.BOOL.optionalFieldOf("penned", false).forGetter(h -> h.penned),
 			Codec.BOOL.optionalFieldOf("thrives", true).forGetter(h -> h.thrives),
 			Codec.BOOL.optionalFieldOf("grazing", false).forGetter(h -> h.grazing),
-			POINT_CODEC.optionalFieldOf("pasture").forGetter(h -> Optional.ofNullable(h.pasture))
+			POINT_CODEC.optionalFieldOf("pasture").forGetter(h -> Optional.ofNullable(h.pasture)),
+			Codec.LONG.optionalFieldOf("upset_until", 0L).forGetter(h -> h.upsetUntil),
+			Grudge.CODEC.listOf().optionalFieldOf("grudges", List.of()).forGetter(h -> h.grudges)
 	).apply(i, Herd::new));
 
 	private final UUID id;
@@ -100,6 +119,12 @@ public final class Herd {
 	private long grazesAt;
 
 	private @Nullable Alarm alarm;
+	private final List<Grudge> grudges;
+	private long upsetUntil;
+	/** The clock of {@link Herds} at the last update. */
+	private long now;
+	/** Walking away from someone it does not trust. */
+	private boolean shying;
 	/** Where it was going when it was frightened. */
 	private @Nullable Point interrupted;
 	private long calmSince = -GATHER;
@@ -140,7 +165,7 @@ public final class Herd {
 	}
 
 	Herd(UUID id, Identifier speciesId, List<Member> members, List<Point> corners, double progress, double writtenAt,
-			long restsUntil, boolean penned, boolean thrives, boolean grazing, Optional<Point> pasture) {
+			long restsUntil, boolean penned, boolean thrives, boolean grazing, Optional<Point> pasture, long upsetUntil, List<Grudge> grudges) {
 		this.id = id;
 		this.speciesId = speciesId;
 		this.members = new ArrayList<>(members);
@@ -152,6 +177,13 @@ public final class Herd {
 		this.thrives = thrives;
 		this.grazing = grazing;
 		this.pasture = pasture.orElse(null);
+		this.upsetUntil = upsetUntil;
+		this.grudges = new ArrayList<>(grudges);
+	}
+
+	Herd(UUID id, Identifier speciesId, List<Member> members, List<Point> corners, double progress, double writtenAt,
+			long restsUntil, boolean penned, boolean thrives) {
+		this(id, speciesId, members, corners, progress, writtenAt, restsUntil, penned, thrives, false, Optional.empty(), 0, List.of());
 	}
 
 	public UUID id() {
@@ -200,9 +232,74 @@ public final class Herd {
 		return alarm != null;
 	}
 
+	/** A player hurt or killed one of them. */
+	void remember(UUID player, boolean killed) {
+		Grudge old = grudges.stream().filter(g -> g.player.equals(player)).findFirst().orElse(new Grudge(player, 0, 0));
+		grudges.remove(old);
+		long afraid = killed ? Math.min(Math.max(old.afraidUntil, now) + AFRAID, now + AFRAID_MOST) : old.afraidUntil;
+		// when the fear is over they are still careful for a while
+		grudges.add(new Grudge(player, Math.max(old.waryUntil, Math.max(afraid, now) + WARY), afraid));
+	}
+
+	/** One of them was killed before their eyes. */
+	void upset(boolean byPlayer) {
+		upsetUntil = Math.min(Math.max(upsetUntil, now) + (byPlayer ? UPSET_BY_PLAYER : UPSET_BY_HUNTER), now + UPSET_MOST);
+	}
+
+	/** Too stressed for calves, milk, wool or eggs. */
+	public boolean upset() {
+		return now < upsetUntil;
+	}
+
+	public int remembered() {
+		return grudges.size();
+	}
+
+	public boolean fears(Player player) {
+		return grudges.stream().anyMatch(g -> g.player.equals(player.getUUID()) && now < g.afraidUntil);
+	}
+
+	public boolean distrusts(Player player) {
+		return grudges.stream().anyMatch(g -> g.player.equals(player.getUUID()) && now < g.waryUntil);
+	}
+
+	private void copyMemory(Herd other) {
+		for (Grudge g : other.grudges) {
+			Grudge own = grudges.stream().filter(o -> o.player.equals(g.player)).findFirst().orElse(g);
+			grudges.remove(own);
+			grudges.add(new Grudge(g.player, Math.max(own.waryUntil, g.waryUntil), Math.max(own.afraidUntil, g.afraidUntil)));
+		}
+		upsetUntil = Math.max(upsetUntil, other.upsetUntil);
+		now = Math.max(now, other.now);
+	}
+
+	/** Runs or walks away from players it remembers, if it can see them. */
+	private void watchOut(ServerLevel level, Species species) {
+		if (grudges.isEmpty() || loaded.isEmpty()) return;
+		for (Player player : level.players()) {
+			if (player.isSpectator() || !distrusts(player)) continue;
+			boolean afraid = fears(player);
+			double range = afraid ? FEARED : DISTRUSTED;
+			for (Animal a : loaded.keySet()) {
+				if (!a.isAlive() || a.distanceTo(player) > range || !Witness.sees(level, a, player)) continue;
+				if (afraid) Alarm.raise(level, a, player);
+				else if (alarm == null && lure == null && !penned && !travelling() && !(shying && lead < route.length() - 4)) shyAway(level, species, player);
+				return;
+			}
+		}
+	}
+
+	private void shyAway(ServerLevel level, Species species, Player player) {
+		Point here = centre();
+		double back = Math.atan2(here.z() - player.getZ(), here.x() - player.getX());
+		double angle = back + (level.getRandom().nextDouble() - 0.5) * Math.PI / 2;
+		if (walkTo(level, species, here.plus(Math.cos(angle) * 22, Math.sin(angle) * 22))) shying = true;
+	}
+
 	void alarm(Alarm alarm) {
+		// a second fright right after the first must not make it forget where it was going
+		if (this.alarm == null) interrupted = travelling() ? route.pointAt(route.length()) : null;
 		this.alarm = alarm;
-		interrupted = travelling() ? route.pointAt(route.length()) : null;
 	}
 
 	public boolean penned() {
@@ -231,6 +328,7 @@ public final class Herd {
 		boolean moved = Math.abs(progress - writtenAt) > 1;
 		route = next;
 		grazing = false;
+		shying = false;
 		pasture = null;
 		progress = 0;
 		writtenAt = moved ? -100 : 0;   // written positions stay as good or as old as they were
@@ -242,6 +340,8 @@ public final class Herd {
 
 	/** One second passes. Returns false when the herd is gone. */
 	boolean tick(ServerLevel level, Species species, long now, double playerDistance, double loadAt) {
+		this.now = now;
+		grudges.removeIf(g -> now >= g.waryUntil && now >= g.afraidUntil);
 		boolean arriving = underway();
 		travel = species.travel();
 		awake = level.isBrightOutside();
@@ -261,8 +361,10 @@ public final class Herd {
 			if (!penned) members.replaceAll(m -> m.older(TICKS));
 			if (playerDistance <= loadAt) load(level, species);
 		} else {
+			watchOut(level, species);
 			if (alarm != null && !alarm.active()) calm(level, species, now);
 			if (alarm != null) {
+				lure = null;
 				if (!loaded.isEmpty()) follow(new Route(List.of(Alarm.middle(List.copyOf(loaded.keySet())))));
 			} else {
 				releaseStrays(now - calmSince < GATHER ? CUT_OFF * 2 : CUT_OFF);
@@ -284,6 +386,7 @@ public final class Herd {
 			grazing = false;
 			grazesAt = now + untilGrazing(level.getRandom());
 		} else if (arriving && !underway() && alarm == null) {
+			grazesAt = now + untilGrazing(level.getRandom());
 			rest(now + Herds.DAY * 2 + level.getRandom().nextInt(4 * Herds.DAY));
 			if (loaded == null) thrives = true;   // it only travels to land that suits it
 		}
@@ -314,24 +417,40 @@ public final class Herd {
 		if (grazesAt == 0) grazesAt = now + 1 + random.nextInt(loaded != null ? GRAZE_SHORT : Herds.DAY);
 		if (now < grazesAt) return;
 		Point here = centre(), middle = pasture != null ? pasture : here;
+		// first everybody gathers, or those far off are lost on the way; a few that are stuck do not count
+		if (loaded != null && loaded.keySet().stream().filter(a -> position(a).distance(here) > travel.length() + 2).count() * 4 > loaded.size()) {
+			grazesAt = now + 5;
+			return;
+		}
 		for (int tries = 0; tries < 8; tries++) {
 			double angle = random.nextDouble() * 2 * Math.PI, far = Math.sqrt(random.nextDouble()) * PASTURE;
 			Point to = middle.plus(Math.cos(angle) * far, Math.sin(angle) * far);
-			if (here.distance(to) < PASTURE / 2 || here.distance(to) > PASTURE * 2 || Life.biome(level, to).is(species.avoids())) continue;
-			Route way = new Route(List.of(here, to));
-			if (loaded != null) {
-				if (!terrain.known(to) || terrain.water(Mth.floor(to.x()), Mth.floor(to.z())) || Math.abs(terrain.height(to) - terrain.footing(here)) > 10) continue;
-				way = terrain.plan(scout, here, to, true);
-				// searching is dear, so only one a second
-				if (way.pointAt(way.length()).distance(to) > 4 || way.length() > here.distance(to) * 1.6 || way.length() < 8 || !terrain.surveyed(way.pointAt(way.length()))) break;
+			if (here.distance(to) < PASTURE / 2 || here.distance(to) > PASTURE * 2) continue;
+			if (walkTo(level, species, to)) {
+				pasture = middle;
+				return;
 			}
-			follow(way);
-			surveyed = loaded != null ? way.length() : 0;
-			grazing = true;
-			pasture = middle;
-			return;
+			// searching is dear, so not often in one second
+			if (loaded != null && tries >= 2) break;
 		}
 		grazesAt = now + (loaded != null ? 5 : untilGrazing(random));
+	}
+
+	/** A short walk over ground that suits it. Says no if there is no simple way there. */
+	private boolean walkTo(ServerLevel level, Species species, Point to) {
+		Point here = centre();
+		if (Life.biome(level, to).is(species.avoids())) return false;
+		Route way = new Route(List.of(here, to));
+		if (loaded != null) {
+			if (!terrain.known(to) || terrain.water(Mth.floor(to.x()), Mth.floor(to.z())) || Math.abs(terrain.height(to) - terrain.footing(here)) > 10) return false;
+			way = terrain.plan(scout, here, to, true);
+			Point end = way.pointAt(way.length());
+			if (end.distance(to) > 4 || way.length() > here.distance(to) * 1.6 || way.length() < 8 || !terrain.surveyed(end)) return false;
+		}
+		follow(way);
+		surveyed = loaded != null ? way.length() : 0;
+		grazing = true;
+		return true;
 	}
 
 	/** Several times a day in sight; unseen about once a day, so that a herd is never twice in the same spot. */
@@ -399,7 +518,7 @@ public final class Herd {
 	static Herd of(ServerLevel level, Identifier id, Species species, List<Animal> animals, long restsUntil, boolean penned) {
 		Point middle = new Point(animals.stream().mapToDouble(Entity::getX).average().orElseThrow(),
 				animals.stream().mapToDouble(Entity::getZ).average().orElseThrow());
-		Herd herd = new Herd(UUID.randomUUID(), id, List.of(), List.of(middle), 0, 0, restsUntil, penned, true, false, Optional.empty());
+		Herd herd = new Herd(UUID.randomUUID(), id, List.of(), List.of(middle), 0, 0, restsUntil, penned, true);
 		herd.travel = species.travel();
 		herd.terrain = new Terrain(level);
 		herd.wake(level, species, new IdentityHashMap<>());
@@ -425,6 +544,7 @@ public final class Herd {
 			other.members.clear();
 			writtenAt = -100;   // they stood in different places
 		}
+		copyMemory(other);
 	}
 
 	/** Half of the herd leaves it and becomes a herd of its own. */
@@ -433,11 +553,15 @@ public final class Herd {
 			// those who stand furthest to one side, so that nobody has to push through the others
 			List<Animal> half = loaded.keySet().stream().sorted(Comparator.comparingDouble(Entity::getX)).limit(loaded.size() / 2).toList();
 			half.forEach(this::release);
-			return of(level, speciesId, species, half, restsUntil, false);
+			Herd leaving = of(level, speciesId, species, half, restsUntil, false);
+			leaving.copyMemory(this);
+			return leaving;
 		}
 		List<Member> half = new ArrayList<>();
 		for (int i = members.size() - 1; i > 0; i -= 2) half.add(members.remove(i));
-		return new Herd(UUID.randomUUID(), speciesId, half, List.of(centre()), 0, Math.abs(progress - writtenAt) > 1 ? -100 : 0, restsUntil, false, thrives, false, Optional.empty());
+		Herd leaving = new Herd(UUID.randomUUID(), speciesId, half, List.of(centre()), 0, Math.abs(progress - writtenAt) > 1 ? -100 : 0, restsUntil, false, thrives);
+		leaving.copyMemory(this);
+		return leaving;
 	}
 
 	int adults() {
@@ -476,7 +600,8 @@ public final class Herd {
 			// one that sits in a hole says nothing about the rest
 			if (!room.open() && inside * 2 < loaded.size()) continue;
 			penned = !room.open();
-			thrives = Need.missing(level, a, species, room).isEmpty();
+			// stress passes by itself and is asked for separately
+			thrives = EnumSet.of(Need.CALM).containsAll(Need.missing(level, a, species, room));
 			return;
 		}
 	}
@@ -601,6 +726,8 @@ public final class Herd {
 			lure = Baits.holder((ServerLevel) a.level(), a.position(), species.bait().get().value(), range);
 			if (lure != null) break;
 		}
+		// not even good food brings them to someone they fear
+		if (lure != null && fears(lure)) lure = null;
 		if (lure == null) return;
 		double x = 0, z = 0;
 		for (Animal a : loaded.keySet()) {
@@ -613,7 +740,7 @@ public final class Herd {
 	}
 
 	private boolean walking() {
-		return awake && underway() && (travel.walking(clock) || steep());
+		return underway() && (shying || awake && (travel.walking(clock) || steep()));
 	}
 
 	/** Whether the herd is on a mountainside or a cliff: no place to stop and graze, animals would wander off the ledge. */
@@ -669,7 +796,7 @@ public final class Herd {
 		Arrays.sort(at);
 		double middle = at[at.length / 2];
 		// the front waits when the herd falls behind; near the end everyone counts as arrived
-		if (walking() && lead - middle < travel.length() + 6) lead = Math.min(lead + travel.walkSpeed() * (grazing ? 0.5 : 1), surveyed);
+		if (walking() && lead - middle < travel.length() + 6) lead = Math.min(lead + travel.walkSpeed() * (shying ? TROT : grazing ? 0.5 : 1), surveyed);
 		if (lead >= route.length() && middle > route.length() - travel.length()) middle = route.length();
 		progress = Math.max(progress, middle);
 	}
@@ -711,6 +838,8 @@ public final class Herd {
 		// not all in one spot: those further back in the herd also stop further back
 		if (lure != null) return animal.distanceTo(lure) > 3 + p.lag / 4;
 		if (!underway()) return position(animal).distance(centre()) > travel.length();
+		// while they graze on the way they wander to the sides too
+		if (grazing && position(animal).distance(route.pointAt(p.at)) > travel.length()) return true;
 		return behind(p) > travel.length() || walking() && behind(p) > 1.5;
 	}
 
@@ -740,7 +869,7 @@ public final class Herd {
 	public double speed(Animal animal) {
 		Place p = loaded == null ? null : loaded.get(animal);
 		if (lure != null) return Math.max(travel.walkSpeed() * TROT, EAGER);
-		return travel.walkSpeed() * (p != null && behind(p) > travel.length() ? TROT : 1.15);
+		return travel.walkSpeed() * (shying || p != null && behind(p) > travel.length() ? TROT * 1.15 : 1.15);
 	}
 
 	/** One line on what an animal is up to, for finding out why it is not where it should be. */

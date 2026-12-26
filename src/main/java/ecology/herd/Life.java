@@ -177,7 +177,7 @@ final class Life {
 	// ---- what a herd does ----
 
 	private void breed(ServerLevel level, Herd herd, Species species) {
-		if (!herd.thrives() || herd.travelling() || herd.penned() && !herd.isLoaded() || herd.size() >= species.size().largest()) return;
+		if (!herd.thrives() || herd.upset() || herd.travelling() || herd.penned() && !herd.isLoaded() || herd.size() >= species.size().largest()) return;
 		// first a cheap draw for the most this herd could have
 		double each = species.size().calvesPerDay() / DAY, draw = level.getRandom().nextDouble();
 		if (draw >= each * herd.size()) return;

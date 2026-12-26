@@ -7,7 +7,7 @@
 # Four play at a time. Each needs about 3 GB of memory. Pictures: build/run/<name>/screenshots. Full log: build/run-logs/<name>.txt.
 cd "$(dirname "$0")/.." || exit 1
 export GRADLE_USER_HOME="$PWD/.gradle-home"
-[ $# -eq 0 ] && set -- HerdTest WildTest BaitTest PenTest:fence PenTest:breeding PenTest:pairs PenTest:village PenTest:calves AlarmTest:sheep AlarmTest:horses AlarmTest:ring AlarmTest:journey AlarmTest:graze LifeTest:start LifeTest:hills LifeTest:empty LifeTest:days
+[ $# -eq 0 ] && set -- HerdTest WildTest BaitTest PenTest:fence PenTest:breeding PenTest:pairs PenTest:village PenTest:calves AlarmTest:sheep AlarmTest:horses AlarmTest:ring AlarmTest:journey AlarmTest:graze AlarmTest:memory AlarmTest:reopen PenTest:stress LifeTest:start LifeTest:hills LifeTest:empty LifeTest:days
 mkdir -p build/run-logs
 # the worlds go to the temp folder on the SSD: written to a hard disk, saving them takes minutes
 if [ ! -e build/run ]; then
@@ -38,6 +38,7 @@ failed=0
 for test in "$@"; do
 	play "$test" &
 	pids="$pids $!"
+	sleep 5   # games that start at the same moment sometimes hang in the main menu
 	if [ $(echo $pids | wc -w) -eq 4 ]; then
 		for pid in $pids; do wait "$pid" || failed=1; done
 		pids=

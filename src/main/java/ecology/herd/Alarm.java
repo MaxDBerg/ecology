@@ -2,6 +2,7 @@ package ecology.herd;
 
 import ecology.core.Point;
 import ecology.entity.HerdAnimal;
+import ecology.entity.Stress;
 import ecology.species.Species;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -60,11 +61,12 @@ public final class Alarm {
 		}
 		Herd herd = HerdAnimal.herdOf(animal);
 		List<Animal> group = (herd != null ? herd.animals() : level.getEntitiesOfClass(Animal.class, animal.getBoundingBox().inflate(NEIGHBOURS),
-				a -> a.getType() == animal.getType() && HerdAnimal.herdOf(a) == null)).stream().filter(Entity::isAlive).toList();
+				a -> a == animal || a.getType() == animal.getType() && HerdAnimal.herdOf(a) == null && Witness.sees(level, a, animal))).stream().filter(Entity::isAlive).toList();
 		if (group.isEmpty()) return;
 		Alarm alarm = new Alarm(level, group, hunter, species.standsGround());
 		for (Animal a : group) ((HerdAnimal) a).ecology$setAlarm(alarm);
 		if (herd != null) herd.alarm(alarm);
+		else group.forEach(Stress::frightened);
 	}
 
 	/** What this animal is afraid of now, if anything. */

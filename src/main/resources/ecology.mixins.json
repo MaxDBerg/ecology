@@ -5,8 +5,10 @@
 	"mixins": [
 		"AgeableMobMixin",
 		"AnimalMixin",
+		"ChickenMixin",
 		"FollowParentGoalMixin",
 		"NaturalSpawnerMixin",
+		"SheepMixin",
 		"ThrownEggMixin"
 	],
 	"injectors": {

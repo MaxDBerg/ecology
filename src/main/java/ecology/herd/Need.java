@@ -1,5 +1,6 @@
 package ecology.herd;
 
+import ecology.entity.Stress;
 import ecology.species.Species;
 import java.util.EnumSet;
 import java.util.List;
@@ -18,7 +19,9 @@ public enum Need {
 	/** Another of its kind nearby. */
 	COMPANY,
 	/** The right biome, for species that need it. */
-	HOME;
+	HOME,
+	/** It has seen no killing lately. */
+	CALM;
 
 	private static final double SKY_SHARE = 0.25, COMPANY_WITHIN = 24;
 	/** For animals without rules of their own that share the ground. */
@@ -42,6 +45,7 @@ public enum Need {
 		if (room.sky() < SKY_SHARE) missing.add(SKY);
 		if (near.stream().noneMatch(a -> a != animal && a.getType() == animal.getType() && a.distanceTo(animal) < COMPANY_WITHIN)) missing.add(COMPANY);
 		if (species.size().needsHome() && !level.getBiome(animal.blockPosition()).is(species.home())) missing.add(HOME);
+		if (Stress.is(animal)) missing.add(CALM);
 		return missing;
 	}
 

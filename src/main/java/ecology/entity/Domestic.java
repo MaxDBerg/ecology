@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.cow.AbstractCow;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -97,6 +98,10 @@ public final class Domestic {
 			if (is(animal)) text.append(Component.translatable("ecology.domesticated")).append(", ");
 			player.sendOverlayMessage(text.append(Need.describe(Need.missing(level, animal, species.get()))));
 			return InteractionResult.PASS;
+		}
+		if (animal instanceof AbstractCow && !animal.isBaby() && held.is(Items.BUCKET) && Stress.is(animal)) {
+			player.sendOverlayMessage(Component.translatable("ecology.no_milk", animal.getDisplayName()));
+			return InteractionResult.FAIL;
 		}
 		if (!wouldBreed(animal, held)) return InteractionResult.PASS;
 		EnumSet<Need> missing = Need.missing(level, animal, species.get());

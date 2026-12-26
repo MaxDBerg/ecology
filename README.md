@@ -46,6 +46,13 @@ First part: herds that live in the world, travel, breed and can be domesticated,
 - **Fleeing.** When one animal is hurt, or a wolf that is after them comes within 4 blocks, the whole herd runs the same way
   and grazes elsewhere afterwards; a herd on a journey goes on with it. Not all look up at the same moment, so a wolf
   sometimes gets one. Muskox do not run: four adults or more stand in a ring, calves inside, and butt whoever comes close.
+- **Memory.** People are no threat until they prove to be one. A herd keeps its distance for two days of the game from a player
+  who hurt one of them, and runs from one who killed one of them for twenty days, longer after each death. Bait does not
+  help then. Other players can still come close. Nobody remembers a death that nobody saw.
+- **Stress.** Animals that see one of their own killed have no calves and give no milk, wool or eggs for three days of the
+  game, up to ten after several deaths, and calm down faster in good living conditions. A wolf upsets a wild herd for one day.
+  They see over fences and through glass and leaves, up to 16 blocks, not through solid blocks or doors. So lead an animal
+  out of sight before you slaughter it.
 - **Neighbours move in.** A herd grows slowly, splits when it is full, and half of it looks for free land. A herd with fewer
   than four animals looks for others to join. Where a large area stays empty for ten days of the game, a herd walks in from
   land nobody has seen.
@@ -104,7 +111,7 @@ The game tests run the real game on a hidden Windows desktop (`tools/hidden.py`)
 time as fast as it goes and take pictures from the air, in `build/run/<test>/screenshots`
 (`build/run` is a link to the temp folder on the SSD; on the hard disk, saving test worlds takes minutes). Do not run
 `./gradlew runClientGameTest` directly: that opens a window. Each needs about 3 GB of memory; four at a time is fine
-with 32 GB. Now and then a game hangs in the main menu when several start at once; run that one again.
+with 32 GB. If a game hangs in the main menu, run that one again.
 
 The game tests need Windows, Git Bash and Python.
 

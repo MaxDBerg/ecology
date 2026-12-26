@@ -82,7 +82,7 @@ public class AlarmGoal extends Goal {
 		Point place = alarm.target(animal), middle = alarm.middle();
 		double off = Math.hypot(place.x() - animal.getX(), place.z() - animal.getZ());
 		// big animals cannot always get closer when another stands in the way; then this is near enough
-		if (off > 2.2 || off > 1.2 && !animal.getNavigation().isDone()) {
+		if (off > (animal.isBaby() ? 1.2 : 2.2) || off > 1.2 && !animal.getNavigation().isDone()) {
 			if (--repath <= 0) {
 				repath = 10;
 				go(alarm, place);
