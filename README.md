@@ -19,10 +19,10 @@
 
 This mod is created with AI: Claude, by Anthropic.
 
-- **AI:** all code and tests, the muskox model, all textures and icons (drawn by scripts the AI wrote), the technical
-  solutions, and the texts, this page included.
-- **Human (MaxDBerg):** started the project, chose Klei_Wright's idea to build on, and decides what the mod should do and how it
-  should behave, such as herds that travel while nobody is near and the bait bags.
+- **Human (MaxDBerg), systems architect:** designs how the systems should work and behave, such as herds that travel while
+  nobody is near and the bait bags. Chose Klei_Wright's idea to build on.
+- **AI, implementation:** builds those systems. All code and tests, the muskox model, all textures and icons (drawn by scripts
+  the AI wrote), and the texts, this page included.
 
 Whether that is a problem is up to you. You should know it before you use the mod.
 
