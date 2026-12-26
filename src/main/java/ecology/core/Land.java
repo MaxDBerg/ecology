@@ -13,7 +13,7 @@ import java.util.random.RandomGenerator;
  * land that is not known counts as inhabited, as nobody has looked yet.
  */
 public final class Land {
-	public static final int CHUNKS = 12, BLOCKS = CHUNKS * 16;
+	public static final int CHUNKS = 6, BLOCKS = CHUNKS * 16;
 
 	/** For every known square the second in which a herd was last there, or in which it became known. */
 	private final Map<Long, Long> known = new HashMap<>();
@@ -112,6 +112,15 @@ public final class Land {
 			all[i * 2 + 1] = known.get(order.get(i));
 		}
 		return all;
+	}
+
+	/** Up to version 0.5 squares were twice as wide: each becomes four. */
+	public static Land readWide(long[] all) {
+		Land land = new Land();
+		for (int i = 0; i + 1 < all.length; i += 2) {
+			for (int part = 0; part < 4; part++) land.discover(square(x(all[i]) * 2 + part % 2, z(all[i]) * 2 + part / 2), all[i + 1]);
+		}
+		return land;
 	}
 
 	public static Land read(long[] all) {

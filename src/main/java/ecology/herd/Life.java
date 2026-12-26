@@ -26,6 +26,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -34,18 +35,20 @@ import org.jspecify.annotations.Nullable;
 /** Where herds come from and what they decide: being born, splitting, joining, moving on, and coming in from far away. */
 final class Life {
 	private static final int DAY = Herds.DAY;
-	/** Share of squares that get a herd when they are made. Close to the start of the world all do, and more than one. */
+	/** Share of squares that get a herd when they are made. Close to the start of the world all do. */
 	private static final double INHABITED = 0.8;
-	private static final int NEAR_START = 2;
-	/** Squares a herd looks around for free land. */
-	private static final int REACH = 3;
+	private static final int NEAR_START = 4;
+	/** Squares a herd looks around for free land; it goes further than next door if it can. */
+	private static final int REACH = 5, NEXT_DOOR = 1;
+	/** Herds only split while this share of the land around that suits them is free. Without room nobody could move any more. */
+	private static final double ROOM = 0.25;
 	/** A herd smaller than this looks for another to join, up to this many blocks away. */
 	private static final int FEW = 4;
 	private static final double FRIENDS_WITHIN = 800, TOGETHER = 48;
 	/** Animals without a herd join one, or each other, within this many blocks. */
 	private static final double GATHER = 24;
 	/** Land this many squares around must be empty for this long before a herd comes in from unknown land. */
-	private static final int EMPTY_AROUND = 3, EMPTY_FOR = 10 * DAY;
+	private static final int EMPTY_AROUND = 6, EMPTY_FOR = 10 * DAY;
 	/** Herds come in from out of sight. */
 	private static final double UNSEEN = 220;
 
@@ -95,16 +98,9 @@ final class Life {
 		if (!nearStart && random.nextDouble() >= INHABITED) return;
 		// a herd may have come here before anyone saw the land
 		if (taken().contains(square)) return;
-		Set<Species> here = new HashSet<>();
-		for (int i = 0; i < (nearStart ? 2 : 1); i++) {
-			Point at = Land.middle(square).plus(i * 48, i * 32);
-			LevelChunk ground = level.getChunkSource().getChunkNow(chunk.x(), chunk.z());
-			if (i == 0 && ground != null && wet(level, at)) return;
-			pick(level, biome(level, at), here).ifPresent(s -> {
-				here.add(s.getValue());
-				spawn(level, s, at);
-			});
-		}
+		Point at = Land.middle(square);
+		if (level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null && wet(level, at)) return;
+		pick(level, biome(level, at)).ifPresent(species -> spawn(level, species, at));
 	}
 
 	private static boolean wet(ServerLevel level, Point p) {
@@ -113,9 +109,9 @@ final class Life {
 	}
 
 	/** One of the species that can live here, by how common they are; three times as often where it is at home. */
-	private static Optional<Map.Entry<ResourceKey<Species>, Species>> pick(ServerLevel level, Holder<Biome> biome, Set<Species> not) {
+	private static Optional<Map.Entry<ResourceKey<Species>, Species>> pick(ServerLevel level, Holder<Biome> biome) {
 		var all = level.registryAccess().lookupOrThrow(Species.REGISTRY).entrySet().stream()
-				.filter(e -> biome.is(e.getValue().range()) && !not.contains(e.getValue())).toList();
+				.filter(e -> biome.is(e.getValue().range())).toList();
 		int sum = all.stream().mapToInt(e -> weight(e.getValue(), biome)).sum();
 		if (sum == 0) return Optional.empty();
 		int left = level.getRandom().nextInt(sum);
@@ -138,8 +134,15 @@ final class Life {
 	}
 
 	static Holder<Biome> biome(ServerLevel level, Point p) {
-		return level.getChunkSource().getGenerator().getBiomeSource().createCachingResolver(level.getChunkSource().randomState())
-				.getNoiseBiome(QuartPos.fromBlock((int) Math.floor(p.x())), QuartPos.fromBlock(level.getSeaLevel()), QuartPos.fromBlock((int) Math.floor(p.z())));
+		return biome(level, biomes(level), p);
+	}
+
+	private static NoiseBiomeResolver biomes(ServerLevel level) {
+		return level.getChunkSource().getGenerator().getBiomeSource().createCachingResolver(level.getChunkSource().randomState());
+	}
+
+	private static Holder<Biome> biome(ServerLevel level, NoiseBiomeResolver biomes, Point p) {
+		return biomes.getNoiseBiome(QuartPos.fromBlock((int) Math.floor(p.x())), QuartPos.fromBlock(level.getSeaLevel()), QuartPos.fromBlock((int) Math.floor(p.z())));
 	}
 
 	/** Where a large area has been empty for long, a herd walks in from land nobody has seen. */
@@ -153,11 +156,11 @@ final class Life {
 		});
 		if (herds.now() - herds.land().lastInhabited(square) < EMPTY_FOR) return;
 		if (taken().stream().anyMatch(t -> Land.steps(t, square) <= EMPTY_AROUND)) return;
-		OptionalLong from = herds.land().unknown(square, EMPTY_AROUND, 24);
+		OptionalLong from = herds.land().unknown(square, EMPTY_AROUND, 48);
 		if (from.isEmpty()) return;
 		Point start = Land.middle(from.getAsLong()), goal = Land.middle(square);
 		if (Herds.playerDistance(level, start) < UNSEEN) return;
-		pick(level, biome(level, goal), Set.of()).ifPresent(species -> {
+		pick(level, biome(level, goal)).ifPresent(species -> {
 			Route route = way(level, start, goal, species.getValue());
 			if (route != null) spawn(level, species, start).follow(route);
 		});
@@ -195,12 +198,17 @@ final class Life {
 		if (herd.size() < FEW && joinFriends(level, herd, species)) return;
 		long here = Land.of(herd.centre());
 		boolean splits = herd.size() >= species.size().largest();
-		List<Long> free = herds.land().free(here, REACH, taken);
+		var biomes = biomes(level);
+		List<Long> free = new ArrayList<>(herds.land().free(here, REACH, taken).stream().filter(q -> biome(level, biomes, Land.middle(q)).is(species.range())).toList());
+		if (splits) {
+			long full = taken.stream().filter(t -> Land.steps(t, here) <= REACH).count();
+			if (free.size() < ROOM * (free.size() + full)) splits = false;
+		}
+		if (free.stream().anyMatch(q -> Land.steps(q, here) > NEXT_DOOR)) free.removeIf(q -> Land.steps(q, here) <= NEXT_DOOR);
 		for (int tries = 0; tries < 3 && !free.isEmpty(); tries++) {
 			// the nearest ones come first in the list
 			long square = free.remove(Math.min(random.nextInt(free.size()), random.nextInt(free.size())));
 			Point goal = Land.middle(square);
-			if (!biome(level, goal).is(species.range())) continue;
 			Route route = way(level, herd.centre(), goal, species);
 			if (route == null) continue;
 			Herd leaving = splits ? herd.split(level, species) : herd;

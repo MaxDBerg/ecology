@@ -40,7 +40,7 @@ First part: herds that live in the world, travel, breed and can be domesticated,
   share lost on the way, bait, how many live together, how much space they need). A new species needs a file there, no code.
 - **Baits.** Hold the right bait and animals within 24 blocks follow you. One muskox that notices brings its herd. The herd
   forgets its journey and stays around where you leave it. Bait is not used up.
-- **Dead is dead.** Herds are made together with new land, one for most squares of 192 blocks and more near the start.
+- **Dead is dead.** Herds are made together with new land, one for most squares of 96 blocks.
   Minecraft adds no animals of these six species later. In a world that already exists, the animals that are there form herds.
 - **Grazing.** A resting herd does not stand still: by day it grazes its way around a place about 80 blocks across.
 - **Fleeing.** When one animal is hurt, or a wolf that is after them comes within 4 blocks, the whole herd runs the same way
@@ -53,7 +53,8 @@ First part: herds that live in the world, travel, breed and can be domesticated,
   game, up to ten after several deaths, and calm down faster in good living conditions. A wolf upsets a wild herd for one day.
   They see over fences and through glass and leaves, up to 16 blocks, not through solid blocks or doors. So lead an animal
   out of sight before you slaughter it.
-- **Neighbours move in.** A herd grows slowly, splits when it is full, and half of it looks for free land. A herd with fewer
+- **Neighbours move in.** A herd grows slowly, splits when it is full and a quarter of the land around is free, and
+  half of it looks for a new place. So there is always somewhere to go: at any time about one herd in six is on a journey. A herd with fewer
   than four animals looks for others to join. Where a large area stays empty for ten days of the game, a herd walks in from
   land nobody has seen.
 - **Living conditions.** Animals breed, wild or fed, only with enough space, open sky above part of it, company, and for
@@ -98,7 +99,8 @@ grey resting. A pole is a herd that is only a record now, because nobody is near
 - In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks
   (after 3 minutes even if one is). Now and then it is left behind instead.
 - Chicks show no ear tag, because their model has no head to hang it on.
-- Far fewer animals than in plain Minecraft, about 7 on 192 by 192 blocks after a while. The numbers are a first guess.
+- Numbers are first guesses. In new land there is a herd for every 80 to 100 chunks, water included, and the nearest one is
+  usually within 90 blocks; that is still fewer animals than in plain Minecraft.
 - All herds are saved in one file. 3000 herds took about 1 ms each second and 140 kB, measured with herds nobody had met; one
   that has been met takes more.
 

@@ -46,8 +46,9 @@ public final class Herds extends SavedData {
 	private static final Codec<Herds> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Herd.CODEC.listOf().fieldOf("herds").forGetter(h -> h.herds),
 			Codec.LONG.optionalFieldOf("seconds", 0L).forGetter(h -> h.now),
-			Codec.LONG_STREAM.xmap(s -> Land.read(s.toArray()), l -> LongStream.of(l.write())).optionalFieldOf("land", new Land()).forGetter(h -> h.land)
-	).apply(i, Herds::new));
+			Codec.LONG_STREAM.xmap(s -> Land.read(s.toArray()), l -> LongStream.of(l.write())).optionalFieldOf("squares").forGetter(h -> Optional.of(h.land)),
+			Codec.LONG_STREAM.xmap(s -> Land.readWide(s.toArray()), l -> LongStream.of(l.write())).optionalFieldOf("land").forGetter(h -> Optional.empty())
+	).apply(i, (herds, now, land, wide) -> new Herds(herds, now, land.or(() -> wide).orElseGet(Land::new))));
 	// no data fixer: Fabric reads the data as it is
 	private static final SavedDataType<Herds> TYPE =
 			new SavedDataType<>(Ecology.id("herds"), Herds::new, CODEC, null);
@@ -119,6 +120,15 @@ public final class Herds extends SavedData {
 	/** For tests: takes herds out of the world. */
 	public void remove(Predicate<Herd> which) {
 		herds.removeIf(which);
+	}
+
+	/** For tests: the same herds as they come back from a save of version 0.5 or older, where the land had another name and size. */
+	public Herds fromOldSave(HolderLookup.Provider registries) {
+		var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+		CompoundTag tag = (CompoundTag) CODEC.encodeStart(ops, this).getOrThrow();
+		tag.put("land", tag.get("squares"));
+		tag.remove("squares");
+		return CODEC.parse(ops, tag).getOrThrow();
 	}
 
 	/** For tests: bytes on disk. */

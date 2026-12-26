@@ -19,7 +19,7 @@ class LandTest {
 				assertEquals(new Point(x * 16 + 8, z * 16 + 8), Land.middle(square.getAsLong()));
 			}
 		}
-		assertEquals(36, middles);
+		assertEquals(144, middles);
 	}
 
 	@Test
@@ -40,6 +40,14 @@ class LandTest {
 		assertFalse(land.discover(here, 20));
 		assertEquals(List.of(free), land.free(here, 3, Set.of(here, full)));
 		assertEquals(1, Land.steps(here, land.unknown(here, 1, 4).getAsLong()));
+	}
+
+	@Test
+	void wideSquaresOfOlderWorldsCoverTheSameLand() {
+		Land land = Land.readWide(new long[] {Land.square(-1, 2), 30});
+		assertEquals(4, land.size());
+		for (Point p : List.of(new Point(-1, 385), new Point(-191, 575), new Point(-1, 575), new Point(-191, 385))) assertEquals(30, land.lastInhabited(Land.of(p)));
+		assertFalse(land.isKnown(Land.of(new Point(1, 385))));
 	}
 
 	@Test

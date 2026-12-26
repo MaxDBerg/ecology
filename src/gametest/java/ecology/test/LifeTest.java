@@ -43,6 +43,7 @@ public class LifeTest extends GameTest {
 				nothingComesLater();
 			}
 			if (part("hills")) hills();
+			if (part("density")) density();
 			if (part("empty")) empty();
 			if (part("days")) {
 				manyDays();
@@ -96,6 +97,12 @@ public class LifeTest extends GameTest {
 		});
 		context.waitTicks(120);
 		context.takeScreenshot("herd-at-start");
+		int[] old = server.computeOnServer(s -> {
+			Herds now = Herds.of(s.overworld()), read = now.fromOldSave(s.registryAccess());
+			return new int[] {now.all().size(), read.all().size(), now.land().size(), read.land().size()};
+		});
+		report("read from an old save: %d of %d herds, %d squares from %d wide ones", old[1], old[0], old[3], old[2]);
+		if (old[0] != old[1] || old[3] != old[2] * 4) throw new AssertionError("old worlds are not read right");
 		int bytes = server.computeOnServer(s -> Herds.of(s.overworld()).savedSize(s.registryAccess()));
 		report("on disk %d bytes for %d animals, these herds included", bytes, animals());
 		report("loaded near the player: %s", server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(Herd::isLoaded)
@@ -166,6 +173,11 @@ public class LifeTest extends GameTest {
 
 	/** Five minutes in one place: the game's own way of adding animals must stay off. */
 	private void nothingComesLater() {
+		fastSeconds(5);
+		int near = server.computeOnServer(s -> (int) Herds.of(s.overworld()).all().stream().filter(Herd::isLoaded).count());
+		long started = System.nanoTime();
+		fastSeconds(60);
+		report("%d herds loaded around the player: %.1f ms for each tick of the whole server (50 is the limit)", near, (System.nanoTime() - started) / 1e6 / 1200);
 		run(level -> StreamSupport.stream(level.getAllEntities().spliterator(), false).filter(e -> e instanceof Animal).toList().forEach(Entity::discard));
 		int before = animals();
 		fastSeconds(300);
@@ -189,7 +201,7 @@ public class LifeTest extends GameTest {
 		run(level -> {
 			Herds herds = Herds.of(level);
 			for (int x = -SQUARES; x < SQUARES; x++) {
-				for (int z = -SQUARES; z < SQUARES; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + 6, z * Land.CHUNKS + 6), true);
+				for (int z = -SQUARES; z < SQUARES; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + Land.CHUNKS / 2, z * Land.CHUNKS + Land.CHUNKS / 2), true);
 			}
 		});
 		days(1);
@@ -225,11 +237,11 @@ public class LifeTest extends GameTest {
 		if (week > before / 2) throw new AssertionError("empty land fills up at once");
 	}
 
-	/** Known land of nine by nine squares without a single herd: one comes in from outside, after a long wait. */
+	/** Known land of 1700 by 1700 blocks without a single herd: one comes in from outside, after a long wait. */
 	private void empty() {
 		run(level -> {
 			Herds herds = Herds.of(level);
-			for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + 6, z * Land.CHUNKS + 6), true);
+			for (int x = -9; x < 9; x++) for (int z = -9; z < 9; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + Land.CHUNKS / 2, z * Land.CHUNKS + Land.CHUNKS / 2), true);
 		});
 		days(1);
 		run(level -> Herds.of(level).remove(h -> true));
@@ -239,10 +251,52 @@ public class LifeTest extends GameTest {
 		for (int day = 15; day <= 60; day += 5) {
 			days(5);
 			text.append(" ").append(day).append(":").append(herds());
+			report("    day %d: %s", day, server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().limit(12)
+					.map(h -> h.size() + " " + h.speciesId().getPath() + (h.travelling() ? " travelling" : "") + (h.thrives() ? "" : " poor") + (h.penned() ? " penned" : "")).toList()).toString());
 		}
 		report("all land emptied; herds after nine days %d, then by day:%s", early, text);
 		if (early > 0) throw new AssertionError("new herds come too soon");
 		if (herds() == 0) throw new AssertionError("nobody ever comes");
+	}
+
+	/** How far one has to go to find a herd, anywhere on land, in 4000 by 4000 blocks that were just made. */
+	private void density() {
+		int reach = 2000 / Land.BLOCKS;
+		run(level -> {
+			for (int x = -reach; x < reach; x++) for (int z = -reach; z < reach; z++) {
+				Herds.of(level).chunkArrived(new ChunkPos(x * Land.CHUNKS + Land.CHUNKS / 2, z * Land.CHUNKS + Land.CHUNKS / 2), true);
+			}
+		});
+		days(1);
+		found("new land");
+		days(40);
+		found("after 40 days");
+		int moving = 0;
+		for (int i = 0; i < 20; i++) {
+			run(level -> {
+				for (int s = 0; s < 300; s++) Herds.of(level).second(level);
+			});
+			moving += server.computeOnServer(s -> (int) Herds.of(s.overworld()).all().stream().filter(Herd::travelling).count());
+		}
+		report("on a journey at any time: %.1f %% of the herds", moving * 5.0 / herds());
+	}
+
+	private void found(String when) {
+		double[] far = server.computeOnServer(s -> {
+			var level = s.overworld();
+			var biomes = level.getChunkSource().getGenerator().getBiomeSource().createCachingResolver(level.getChunkSource().randomState());
+			var species = level.registryAccess().lookupOrThrow(ecology.species.Species.REGISTRY).stream().toList();
+			List<Point> at = Herds.of(level).all().stream().map(Herd::centre).toList();
+			var random = new java.util.Random(5);
+			return java.util.stream.IntStream.range(0, 4000).mapToObj(i -> new Point(random.nextInt(3000) - 1500, random.nextInt(3000) - 1500))
+					.filter(p -> {
+						var biome = biomes.getNoiseBiome((int) p.x() >> 2, level.getSeaLevel() >> 2, (int) p.z() >> 2);
+						return species.stream().anyMatch(k -> biome.is(k.range()));
+					}).mapToDouble(p -> at.stream().mapToDouble(p::distance).min().orElseThrow()).sorted().toArray();
+		});
+		double chunks = Math.pow(2 * (2000 / Land.BLOCKS) * Land.CHUNKS, 2);
+		report("%s: %d herds, one for every %.0f chunks, %.1f animals for every 100 chunks; nearest herd from a random place on land: half within %.0f blocks, nine of ten within %.0f",
+				when, herds(), chunks / herds(), animals() * 100 / chunks, far[far.length / 2], far[far.length * 9 / 10]);
 	}
 
 	private void cost() {
