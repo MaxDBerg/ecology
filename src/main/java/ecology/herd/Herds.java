@@ -114,6 +114,7 @@ public final class Herds extends SavedData {
 		});
 		life.second(level);
 		Packs.of(level).second(level, now, loadAt);
+		Carcasses.of(level).second(level, now);
 		if (!herds.isEmpty() || land.size() > 0) setDirty();
 	}
 
@@ -186,14 +187,15 @@ public final class Herds extends SavedData {
 	}
 
 	static Route plan(ServerLevel level, Point from, Point to, Species species) {
-		return plan(level, from, to, species::cost);
+		// around places where others died, if there is another way
+		return plan(level, from, to, species::cost, Carcasses.of(level)::dangerous);
 	}
 
-	static Route plan(ServerLevel level, Point from, Point to, ToDoubleFunction<Holder<Biome>> cost) {
+	static Route plan(ServerLevel level, Point from, Point to, ToDoubleFunction<Holder<Biome>> cost, Predicate<Point> dangerous) {
 		NoiseBiomeResolver biomes = level.getChunkSource().getGenerator().getBiomeSource()
 				.createCachingResolver(level.getChunkSource().randomState());
 		int y = QuartPos.fromBlock(level.getSeaLevel());
 		return Route.plan(from, to, 16, (fromX, fromZ, x, z) ->
-				cost.applyAsDouble(biomes.getNoiseBiome(QuartPos.fromBlock(x), y, QuartPos.fromBlock(z))));
+				cost.applyAsDouble(biomes.getNoiseBiome(QuartPos.fromBlock(x), y, QuartPos.fromBlock(z))) * (dangerous.test(new Point(x, z)) ? 3 : 1));
 	}
 }

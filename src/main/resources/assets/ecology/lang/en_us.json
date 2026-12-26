@@ -23,5 +23,8 @@
 	"ecology.need.calm": "stressed",
 	"ecology.no_milk": "%s is stressed and gives no milk",
 	"ecology.domesticated": "domesticated",
-	"ecology.no_calves": "%s will not breed here: %s"
+	"ecology.no_calves": "%s will not breed here: %s",
+	"entity.ecology.carcass": "Carcass",
+	"message.ecology.carcass.tool": "You need a sword or an axe to cut something off",
+	"message.ecology.carcass.nothing": "Nothing left worth taking"
 }

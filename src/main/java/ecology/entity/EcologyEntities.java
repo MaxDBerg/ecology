@@ -14,6 +14,10 @@ public final class EcologyEntities {
 	public static final EntityType<Muskox> MUSKOX = Registry.register(BuiltInRegistries.ENTITY_TYPE, MUSKOX_ID,
 			EntityType.Builder.of(Muskox::new, MobCategory.CREATURE).sized(1.3F, 1.6F).clientTrackingRange(10).build(MUSKOX_ID));
 
+	private static final ResourceKey<EntityType<?>> CARCASS_ID = ResourceKey.create(Registries.ENTITY_TYPE, Ecology.id("carcass"));
+	public static final EntityType<Carcass> CARCASS = Registry.register(BuiltInRegistries.ENTITY_TYPE, CARCASS_ID,
+			EntityType.Builder.of(Carcass::new, MobCategory.MISC).sized(1, 0.5F).clientTrackingRange(8).updateInterval(20).noSave().noSummon().build(CARCASS_ID));
+
 	private EcologyEntities() {
 	}
 

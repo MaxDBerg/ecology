@@ -176,9 +176,11 @@ public class PackTest extends GameTest {
 		setUp("sheep", 12, 5, 4);
 		fastSeconds(300);
 		expect(prey() >= 12 && pack(p -> p.hunts) == 0, "a full pack leaves the sheep alone for five minutes");
+		// they may have had a pup meanwhile
+		int before = members();
 		run(level -> ((Wolf) Packs.of(level).all().getFirst().animals().getFirst()).tame(level.players().getFirst()));
 		fastSeconds(2);
-		expect(members() == 4 && wolves() == 5, "a tamed wolf leaves the pack and stays in the world");
+		expect(members() == before - 1 && wolves() == before, "a tamed wolf leaves the pack and stays in the world: %d, then %d of %d".formatted(before, members(), wolves()));
 		clear();
 		run(level -> {
 			Wolf wolf = EntityTypes.WOLF.create(level, EntitySpawnReason.COMMAND);
@@ -250,7 +252,7 @@ public class PackTest extends GameTest {
 				return "%d herds with %d animals %s; %d packs with %d wolves, by size %s, %d hungry, %d starving, %d hunts and %d kills so far by those alive".formatted(
 						Herds.of(s.overworld()).all().size(), kinds.values().stream().mapToInt(i -> i).sum(), kinds, packs.size(), packs.stream().mapToInt(Pack::size).sum(), sizes,
 						packs.stream().filter(Pack::hungry).count(), packs.stream().filter(Pack::starving).count(),
-						packs.stream().mapToInt(p -> p.hunts).sum(), packs.stream().mapToInt(p -> p.kills).sum());
+						packs.stream().mapToInt(p -> p.hunts).sum(), packs.stream().mapToInt(p -> p.kills).sum()) + ", carcasses " + ecology.herd.Carcasses.of(s.overworld()).all().size();
 			});
 			report("day %d: %s (%.2f ms each second)", day, line, ms);
 		}

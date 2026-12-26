@@ -54,6 +54,11 @@ First part: herds that live in the world, travel, breed and can be domesticated,
   muskox until one loses its nerve. A herd that sees them in time gets away: in tests a pack of five had to try two to four
   times for one meal. Penned animals are safe, domesticated ones without a fence are not. Packs keep apart, about one for
   every 30 to 50 herds. The rules are in `src/main/resources/data/ecology/ecology/predator/wolf.json`.
+- **Carcasses.** What a pack kills drops nothing and stays on the ground: fresh for one day of the game, spoiled for one and a
+  half, then ten days as a skeleton. With a sword or an axe you can cut one piece of meat off a fresh one, and a hide off a
+  large one, but the pack that eats there comes after you. Spoiled ones give rotten flesh, skeletons bones. Foxes eat from
+  them once the hunters have gone, and then they are gone sooner. Kills that nobody saw leave them too.
+- **Dangerous places.** Herds leave land where two or more lie close together, do not settle there, and walk around it.
 - **Memory.** People are no threat until they prove to be one. A herd keeps its distance for two days of the game from a player
   who hurt one of them, and runs from one who killed one of them for twenty days, longer after each death. Bait does not
   help then. Other players can still come close. Nobody remembers a death that nobody saw.
@@ -103,9 +108,9 @@ grey resting, pink a pack of wolves. A pole is a herd that is only a record now,
 
 ## Not there yet
 
-- No food, lichen or bears yet. What wolves kill still drops meat; carcasses come later. Herds do not remember dangerous
-  places. Land from before 0.7.0 gets no packs of its own: wolves that are there form packs, and others may move in. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
-  have been tried out in a separate simulation, not in the game yet.
+- No food, lichen or bears yet. Land from before 0.7.0 gets no packs of its own: wolves that are there form packs, and others
+  may move in. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those have been tried out
+  in a separate simulation, not in the game yet.
 - Muskox model, textures, bait icons and sounds are placeholders.
 - In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks
   (after 3 minutes even if one is). Now and then it is left behind instead.

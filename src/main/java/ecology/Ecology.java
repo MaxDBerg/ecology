@@ -3,6 +3,7 @@ package ecology;
 import ecology.entity.Domestic;
 import ecology.entity.EcologyEntities;
 import ecology.entity.HerdAnimal;
+import ecology.entity.ScavengeGoal;
 import ecology.entity.Stress;
 import ecology.herd.HerdCommands;
 import ecology.herd.HerdView;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.fox.Fox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,6 +43,7 @@ public class Ecology implements ModInitializer {
 		HerdView.register();
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (!(entity instanceof Animal animal)) return;
+			if (animal instanceof Fox fox) fox.getGoalSelector().addGoal(6, new ScavengeGoal(fox));
 			if (Packs.predatorOf(level, entity.getType()).isPresent()) ((HerdAnimal) animal).ecology$learnToHunt();
 			Herds.speciesOf(level, entity).ifPresent(species -> {
 				((HerdAnimal) animal).ecology$learn(species);

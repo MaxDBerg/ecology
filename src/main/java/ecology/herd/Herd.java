@@ -564,13 +564,14 @@ public final class Herd {
 		return leaving;
 	}
 
-	/** Hunters got one while nobody was near. Returns whether it was a young one; those are the easiest. */
-	boolean taken(RandomSource random) {
+	/** Hunters got one while nobody was near. Young ones are the easiest. */
+	Member taken(RandomSource random) {
 		List<Member> young = members.stream().filter(m -> m.age() < 0).toList();
 		boolean calf = !young.isEmpty() && random.nextInt(2) == 0;
-		members.remove(calf ? young.getFirst() : members.get(random.nextInt(members.size())));
+		Member victim = calf ? young.getFirst() : members.get(random.nextInt(members.size()));
+		members.remove(victim);
 		upset(false);
-		return calf;
+		return victim;
 	}
 
 	int adults() {

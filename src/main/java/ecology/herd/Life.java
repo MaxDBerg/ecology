@@ -42,6 +42,8 @@ final class Life {
 	private static final int REACH = 5, NEXT_DOOR = 1;
 	/** Herds only split while this share of the land around that suits them is free. Without room nobody could move any more. */
 	private static final double ROOM = 0.25;
+	/** Where several were killed, a herd leaves within half a day or so: one chance in this many each minute. */
+	private static final int LEAVES = 10;
 	/** A herd smaller than this looks for another to join, up to this many blocks away. */
 	private static final int FEW = 4;
 	private static final double FRIENDS_WITHIN = 800, TOGETHER = 48;
@@ -66,6 +68,7 @@ final class Life {
 			if (species == null || herd.size() == 0) continue;
 			breed(level, herd, species);
 			if (herd.alarmed()) continue;
+			if ((now + herd.id().hashCode()) % 60 == 0 && level.getRandom().nextInt(LEAVES) == 0 && !herd.penned() && Carcasses.of(level).dangerous(herd.centre())) herd.rest(now);
 			if (now < herd.restsUntil() || herd.travelling() || herd.lure() != null) continue;
 			if (taken == null) taken = taken();
 			decide(level, herd, species, taken);
@@ -205,6 +208,8 @@ final class Life {
 			long full = taken.stream().filter(t -> Land.steps(t, here) <= REACH).count();
 			if (free.size() < ROOM * (free.size() + full)) splits = false;
 		}
+		Carcasses carcasses = Carcasses.of(level);
+		free.removeIf(q -> carcasses.dangerous(Land.middle(q)));
 		if (free.stream().anyMatch(q -> Land.steps(q, here) > NEXT_DOOR)) free.removeIf(q -> Land.steps(q, here) <= NEXT_DOOR);
 		for (int tries = 0; tries < 3 && !free.isEmpty(); tries++) {
 			// the nearest ones come first in the list

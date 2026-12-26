@@ -24,6 +24,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -56,7 +57,7 @@ public final class Pack {
 	private static final int TOO_FEW = 4;
 	/** A chase starts this far from the nearest animal, once most have come up. */
 	private static final double RUSH = 18, TOGETHER = 14;
-	private static final int WAIT = 20, CHASE = 25, HARASS = 24, LONGEST = 80, EATING = 25;
+	private static final int WAIT = 20, CHASE = 25, HARASS = 24, LONGEST = 80, EATING = 60;
 	/** Chance in a second that one runs out of a ring they go round. */
 	private static final double NERVE = 0.035;
 	private static final double ESCAPED = 40, CIRCLE = 10;
@@ -488,7 +489,9 @@ public final class Pack {
 		double strength = Math.min(1, (double) grown() / prey.hunters());
 		hunts++;
 		if (level.getRandom().nextDouble() < prey.success() * strength * strength) {
-			boolean young = quarry.taken(level.getRandom());
+			Member victim = quarry.taken(level.getRandom());
+			boolean young = victim.age() < 0;
+			Carcasses.of(level).leave(level, Herds.species(level, quarry.speciesId()).entity(), victim, quarry.centre());
 			kills++;
 			eat(prey.feeds() * (young ? 0.5 : 1));
 			busyUntil = now + EATING;
@@ -518,6 +521,13 @@ public final class Pack {
 		for (Animal a : loaded) if (a.getTarget() instanceof Animal) a.setTarget(null);
 		meal = position(victim);
 		busyUntil = now + EATING;
+		Carcasses.of(level).leave(level, victim);
+	}
+
+	/** Somebody takes from a carcass. If it is the one they eat from, they do not allow that. */
+	public void defend(Entity carcass, LivingEntity thief, double range) {
+		if (loaded == null || meal == null || meal.distance(position(carcass)) > 6) return;
+		for (Animal a : loaded) if (!a.isBaby() && a.distanceTo(carcass) < range) a.setLastHurtByMob(thief);
 	}
 
 	/** Whether one of them may attack this animal now. */
@@ -621,7 +631,7 @@ public final class Pack {
 
 	private void go(ServerLevel level, Predator predator, @Nullable Point to) {
 		if (to == null) return;
-		way = at.distance(to) < 64 ? new Route(List.of(at, to)) : Herds.plan(level, at, to, predator::cost);
+		way = at.distance(to) < 64 ? new Route(List.of(at, to)) : Herds.plan(level, at, to, predator::cost, p -> false);
 		along = 0;
 		stretch = null;
 	}
