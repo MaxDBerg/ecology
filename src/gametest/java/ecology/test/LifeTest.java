@@ -1,0 +1,211 @@
+package ecology.test;
+
+import ecology.core.Land;
+import ecology.core.Point;
+import ecology.herd.Herd;
+import ecology.herd.Herds;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+/** An ordinary world: herds come with new land, nothing comes later, and over many days the numbers stay sound. */
+@SuppressWarnings("UnstableApiUsage")
+public class LifeTest extends GameTest {
+	private static final int SQUARES = 16;
+
+	@Override
+	void play() {
+		String seed = System.getenv().getOrDefault("ECOLOGY_SEED", "7");
+		try (TestSingleplayerContext game = context.worldBuilder().adjustSettings(w -> {
+			var normal = w.getSettings().worldgenLoadContext().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL);
+			w.setWorldType(new WorldCreationUiState.WorldTypeEntry(normal));
+			w.setSeed(seed);
+			w.getGameRules().set(GameRules.SPAWN_MOBS, true, null);
+		}).create()) {
+			server = game.getServer();
+			server.runCommand("gamemode creative @p");
+			server.runCommand("time set noon");
+			server.runCommand("difficulty peaceful");
+			long begin = time();
+			while (server.computeOnServer(s -> Herds.of(s.overworld()).land().size()) < 4 && time() - begin < 20 * 40) context.waitTicks(10);
+			if (part("start")) {
+				start();
+				nothingComesLater();
+			}
+			if (part("empty")) empty();
+			if (part("days")) {
+				manyDays();
+				hunt();
+				cost();
+			}
+		}
+	}
+
+	private String summary() {
+		return server.computeOnServer(s -> {
+			List<Herd> all = Herds.of(s.overworld()).all();
+			Map<String, Integer> kinds = all.stream().collect(Collectors.toMap(h -> h.speciesId().getPath(), h -> 1, Integer::sum, TreeMap::new));
+			return "%d herds on %d squares, %d animals, %s".formatted(all.size(), Herds.of(s.overworld()).land().size(),
+					all.stream().mapToInt(Herd::size).sum(), kinds);
+		});
+	}
+
+	private int herds() {
+		return server.computeOnServer(s -> Herds.of(s.overworld()).all().size());
+	}
+
+	private int animals() {
+		return server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().mapToInt(Herd::size).sum());
+	}
+
+	/** Animals of the herd species that belong to no herd, near the player. */
+	private long outside() {
+		return server.computeOnServer(s -> StreamSupport.stream(s.overworld().getAllEntities().spliterator(), false)
+				.filter(e -> e instanceof Animal a && Herds.speciesOf(s.overworld(), e).isPresent() && ecology.entity.HerdAnimal.herdOf(a) == null
+						&& !ecology.entity.Domestic.is(e)).count());
+	}
+
+	private void start() {
+		report("new world: %s; %d animals outside herds", summary(), outside());
+		if (herds() < 3) throw new AssertionError("no herds near the start");
+		if (outside() > 0) throw new AssertionError("the game still adds animals to new land");
+		Point near = server.computeOnServer(s -> {
+			var p = s.overworld().players().getFirst();
+			Point here = new Point(p.getX(), p.getZ());
+			return Herds.of(s.overworld()).all().stream().map(Herd::centre).min(java.util.Comparator.comparingDouble(here::distance)).orElseThrow();
+		});
+		run(level -> {
+			var p = level.players().getFirst();
+			p.getAbilities().flying = true;
+			p.onUpdateAbilities();
+			level.getChunk((int) near.x() >> 4, (int) near.z() >> 4);
+			int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) near.x() + 14, (int) near.z() + 14);
+			p.teleportTo(near.x() + 14, y + 10, near.z() + 14);
+			p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, new net.minecraft.world.phys.Vec3(near.x(), y, near.z()));
+		});
+		context.waitTicks(120);
+		context.takeScreenshot("herd-at-start");
+		int bytes = server.computeOnServer(s -> Herds.of(s.overworld()).savedSize(s.registryAccess()));
+		report("on disk %d bytes for %d animals, these herds included", bytes, animals());
+		report("loaded near the player: %s", server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(Herd::isLoaded)
+				.map(h -> h.size() + " " + h.speciesId().getPath() + (h.penned() ? " shut in" : "") + (h.thrives() ? "" : " in poor conditions")).toList()).toString());
+	}
+
+	/** Five minutes in one place: the game's own way of adding animals must stay off. */
+	private void nothingComesLater() {
+		run(level -> StreamSupport.stream(level.getAllEntities().spliterator(), false).filter(e -> e instanceof Animal).toList().forEach(Entity::discard));
+		int before = animals();
+		fastSeconds(300);
+		long now = server.computeOnServer(s -> StreamSupport.stream(s.overworld().getAllEntities().spliterator(), false)
+				.filter(e -> e instanceof Animal && Herds.speciesOf(s.overworld(), e).isPresent()).count());
+		report("all animals near the player killed; five minutes later there are %d, herds hold %d (before %d)", now, animals(), before);
+		if (outside() > 0) throw new AssertionError("animals came back out of nothing");
+	}
+
+	/** The clock of the herds alone, with nobody near, so that days pass in seconds. */
+	private void days(int days) {
+		run(level -> {
+			level.players().getFirst().setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+			Herds herds = Herds.of(level);
+			for (int i = 0; i < days * Herds.DAY; i++) herds.second(level);
+		});
+		context.waitTick();
+	}
+
+	private void manyDays() {
+		run(level -> {
+			Herds herds = Herds.of(level);
+			for (int x = -SQUARES; x < SQUARES; x++) {
+				for (int z = -SQUARES; z < SQUARES; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + 6, z * Land.CHUNKS + 6), true);
+			}
+		});
+		days(1);
+		report("day 1: %s", summary());
+		int first = animals();
+		for (int day = 11; day <= 51; day += 10) {
+			long start = System.nanoTime();
+			days(10);
+			report("day %d: %s (%.1f s)", day, summary(), (System.nanoTime() - start) / 1e9);
+		}
+		int last = animals(), room = server.computeOnServer(s -> Herds.of(s.overworld()).land().size());
+		if (last < first) throw new AssertionError("animals die out by themselves: " + first + " to " + last);
+		if (herds() > room * 1.1) throw new AssertionError("more herds than land");
+	}
+
+	private long inQuarter() {
+		return server.computeOnServer(s -> Herds.of(s.overworld()).all().stream().filter(h -> h.centre().x() < 0 && h.centre().z() < 0).count());
+	}
+
+	/** Every herd in a quarter of the land is killed. Others must come, but not at once. */
+	private void hunt() {
+		long before = inQuarter();
+		run(level -> Herds.of(level).remove(h -> h.centre().x() < 0 && h.centre().z() < 0));
+		StringBuilder text = new StringBuilder();
+		long week = 0;
+		for (int day = 5; day <= 60; day += 5) {
+			days(5);
+			if (day == 5) week = inQuarter();
+			text.append(" ").append(day).append(":").append(inQuarter());
+		}
+		report("quarter with %d herds emptied; herds there by day:%s", before, text);
+		if (inQuarter() < before / 4) throw new AssertionError("empty land stays empty");
+		if (week > before / 2) throw new AssertionError("empty land fills up at once");
+	}
+
+	/** Known land of nine by nine squares without a single herd: one comes in from outside, after a long wait. */
+	private void empty() {
+		run(level -> {
+			Herds herds = Herds.of(level);
+			for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) herds.chunkArrived(new ChunkPos(x * Land.CHUNKS + 6, z * Land.CHUNKS + 6), true);
+		});
+		days(1);
+		run(level -> Herds.of(level).remove(h -> true));
+		days(9);
+		int early = herds();
+		StringBuilder text = new StringBuilder();
+		for (int day = 15; day <= 60; day += 5) {
+			days(5);
+			text.append(" ").append(day).append(":").append(herds());
+		}
+		report("all land emptied; herds after nine days %d, then by day:%s", early, text);
+		if (early > 0) throw new AssertionError("new herds come too soon");
+		if (herds() == 0) throw new AssertionError("nobody ever comes");
+	}
+
+	private void cost() {
+		run(level -> {
+			Herds herds = Herds.of(level);
+			while (herds.all().size() < 3000) {
+				double x = level.getRandom().nextInt(200_000) + 20_000, z = level.getRandom().nextInt(200_000);
+				herds.add(ecology.Ecology.id("cow"), new Point(x, z), 10, 1, -24000);
+			}
+		});
+		double ms = server.computeOnServer(s -> {
+			Herds herds = Herds.of(s.overworld());
+			for (int i = 0; i < 100; i++) herds.second(s.overworld());
+			double worst = 0, sum = 0;
+			for (int i = 0; i < 200; i++) {
+				long t = System.nanoTime();
+				herds.second(s.overworld());
+				double took = (System.nanoTime() - t) / 1e6;
+				worst = Math.max(worst, took);
+				sum += took;
+			}
+			report("3000 herds: %.2f ms each second on average, %.1f ms at worst", sum / 200, worst);
+			return sum / 200;
+		});
+		double kb = server.computeOnServer(s -> Herds.of(s.overworld()).savedSize(s.registryAccess()) / 1024.0);
+		report("3000 herds nobody has met take %.0f kB on disk", kb);
+		if (ms > 5) throw new AssertionError("herds cost too much time");
+	}
+}

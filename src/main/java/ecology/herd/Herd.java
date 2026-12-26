@@ -10,6 +10,7 @@ import ecology.entity.HerdAnimal;
 import ecology.species.Species;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,10 +24,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -64,7 +65,10 @@ public final class Herd {
 			Member.CODEC.listOf().fieldOf("members").forGetter(Herd::members),
 			POINT_CODEC.listOf(1, Integer.MAX_VALUE).fieldOf("route").forGetter(h -> h.route.corners()),
 			Codec.DOUBLE.fieldOf("progress").forGetter(h -> h.progress),
-			Codec.DOUBLE.fieldOf("written_at").forGetter(h -> h.writtenAt)
+			Codec.DOUBLE.fieldOf("written_at").forGetter(h -> h.writtenAt),
+			Codec.LONG.optionalFieldOf("rests_until", 0L).forGetter(h -> h.restsUntil),
+			Codec.BOOL.optionalFieldOf("penned", false).forGetter(h -> h.penned),
+			Codec.BOOL.optionalFieldOf("thrives", true).forGetter(h -> h.thrives)
 	).apply(i, Herd::new));
 
 	private final UUID id;
@@ -75,6 +79,13 @@ public final class Herd {
 	/** Progress when the members' positions were written down. */
 	private double writtenAt;
 
+	/** Until this second, by the clock of {@link Herds}, it has no wish to go elsewhere. */
+	private long restsUntil;
+	/** Shut in, by people or by nature. Nobody can change that while the land is asleep, so then it stays as it is. */
+	private boolean penned;
+	/** Whether it had everything it needs to breed when that was last looked at. */
+	private boolean thrives;
+
 	/** Entities while loaded, null while not. */
 	private Map<Animal, Place> loaded;
 	private double lead;
@@ -83,6 +94,7 @@ public final class Herd {
 	private int asleep;
 	private Travel travel;
 	private Terrain terrain;
+	private int untilLook;
 	/** Never enters the world; it only tells the path finding how big and nimble these animals are. */
 	private Animal scout;
 	/** Up to here the route follows real ground instead of a guess from the biome map. */
@@ -109,13 +121,17 @@ public final class Herd {
 		}
 	}
 
-	Herd(UUID id, Identifier speciesId, List<Member> members, List<Point> corners, double progress, double writtenAt) {
+	Herd(UUID id, Identifier speciesId, List<Member> members, List<Point> corners, double progress, double writtenAt,
+			long restsUntil, boolean penned, boolean thrives) {
 		this.id = id;
 		this.speciesId = speciesId;
 		this.members = new ArrayList<>(members);
 		this.route = new Route(corners);
 		this.progress = progress;
 		this.writtenAt = writtenAt;
+		this.restsUntil = restsUntil;
+		this.penned = penned;
+		this.thrives = thrives;
 	}
 
 	public UUID id() {
@@ -150,6 +166,22 @@ public final class Herd {
 		return progress < route.length() - 1;
 	}
 
+	public boolean penned() {
+		return penned;
+	}
+
+	public boolean thrives() {
+		return thrives;
+	}
+
+	public long restsUntil() {
+		return restsUntil;
+	}
+
+	public void rest(long until) {
+		restsUntil = until;
+	}
+
 	private List<Member> members() {
 		if (loaded != null) write();
 		return members;
@@ -168,7 +200,8 @@ public final class Herd {
 	}
 
 	/** One second passes. Returns false when the herd is gone. */
-	boolean tick(ServerLevel level, Species species, double playerDistance, double loadAt) {
+	boolean tick(ServerLevel level, Species species, long now, double playerDistance, double loadAt) {
+		boolean arriving = travelling();
 		travel = species.travel();
 		awake = level.isBrightOutside();
 		clock = level.getGameTime() / TICKS;
@@ -182,16 +215,23 @@ public final class Herd {
 					leftBehind++;
 				}
 			}
-			members.replaceAll(m -> m.older(TICKS));
+			// in a pen time stands still while nobody is there, as for every animal in Minecraft
+			if (!penned) members.replaceAll(m -> m.older(TICKS));
 			if (playerDistance <= loadAt) load(level, species);
 		} else {
 			releaseStrays();
-			followBait(species);
+			followBait(species, now);
 			survey();
 			walk();
 			// for a moment after a player jumps elsewhere the land around counts as asleep; that alone is no reason to go
 			asleep = canStandHere(level) ? 0 : asleep + 1;
-			if (playerDistance > loadAt + 14 || asleep >= 3) unload();
+			boolean leave = playerDistance > loadAt + 14 || asleep >= 3;
+			if (asleep == 0 && (leave || --untilLook <= 0)) look(level, species);
+			if (leave) unload();
+		}
+		if (arriving && !travelling()) {
+			rest(now + Herds.DAY * 2 + level.getRandom().nextInt(4 * Herds.DAY));
+			if (loaded == null) thrives = true;   // it only travels to land that suits it
 		}
 		return size() > 0;
 	}
@@ -226,7 +266,8 @@ public final class Herd {
 			m.data().ifPresent(data -> animal.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data)));
 			animal.resetFallDistance();
 			Place place = newPlace(random);
-			if (moved || !tryPlace(level, animal, m.position(), m.yaw())) scatter(level, animal, place, random);
+			// in a pen it goes back to its own spot whatever happened to it: any other could be outside
+			if (moved || !tryPlace(level, animal, m.position(), m.yaw()) && !penned) scatter(level, animal, place, random);
 			if (m.data().isEmpty()) {
 				animal.finalizeSpawn(level, level.getCurrentDifficultyAt(animal.blockPosition()), EntitySpawnReason.NATURAL, null);
 				animal.setHealth(animal.getMaxHealth());
@@ -234,14 +275,117 @@ public final class Herd {
 			animal.setAge(m.age());
 			animals.put(animal, place);
 		}
-		lead = Math.min(progress + travel.length() / 2, route.length());
-		surveyed = lead;
-		asleep = 0;
-		if (species.entity().create(level, EntitySpawnReason.LOAD) instanceof Animal animal) scout = animal;
-		loaded = animals;
+		wake(level, species, animals);
 		for (Animal animal : List.copyOf(animals.keySet())) {
 			HerdAnimal.setHerd(animal, this);
 			if (!level.addFreshEntity(animal)) Ecology.LOGGER.warn("Herd {} could not place an animal", id);
+		}
+	}
+
+	private void wake(ServerLevel level, Species species, Map<Animal, Place> animals) {
+		lead = Math.min(progress + travel.length() / 2, route.length());
+		surveyed = lead;
+		asleep = 0;
+		untilLook = 2;
+		if (species.entity().create(level, EntitySpawnReason.LOAD) instanceof Animal animal) scout = animal;
+		loaded = animals;
+	}
+
+	/** Makes a herd of animals that are already in the world. */
+	static Herd of(ServerLevel level, Identifier id, Species species, List<Animal> animals, long restsUntil, boolean penned) {
+		Point middle = new Point(animals.stream().mapToDouble(Entity::getX).average().orElseThrow(),
+				animals.stream().mapToDouble(Entity::getZ).average().orElseThrow());
+		Herd herd = new Herd(UUID.randomUUID(), id, List.of(), List.of(middle), 0, 0, restsUntil, penned, true);
+		herd.travel = species.travel();
+		herd.terrain = new Terrain(level);
+		herd.wake(level, species, new IdentityHashMap<>());
+		animals.forEach(herd::join);
+		return herd;
+	}
+
+	/** An animal in the world becomes part of this herd, which must be loaded. */
+	void join(Animal animal) {
+		loaded.put(animal, newPlace(animal.getRandom()));
+		HerdAnimal.setHerd(animal, this);
+	}
+
+	/** Takes in the other herd. Both must be loaded, or both not. */
+	void merge(Herd other) {
+		if (loaded != null) {
+			for (Animal a : other.animals()) {
+				other.loaded.remove(a);
+				join(a);
+			}
+		} else {
+			members.addAll(other.members);
+			other.members.clear();
+			writtenAt = -100;   // they stood in different places
+		}
+	}
+
+	/** Half of the herd leaves it and becomes a herd of its own. */
+	Herd split(ServerLevel level, Species species) {
+		if (loaded != null) {
+			// those who stand furthest to one side, so that nobody has to push through the others
+			List<Animal> half = loaded.keySet().stream().sorted(Comparator.comparingDouble(Entity::getX)).limit(loaded.size() / 2).toList();
+			half.forEach(this::release);
+			return of(level, speciesId, species, half, restsUntil, false);
+		}
+		List<Member> half = new ArrayList<>();
+		for (int i = members.size() - 1; i > 0; i -= 2) half.add(members.remove(i));
+		return new Herd(UUID.randomUUID(), speciesId, half, List.of(centre()), 0, Math.abs(progress - writtenAt) > 1 ? -100 : 0, restsUntil, false, thrives);
+	}
+
+	int adults() {
+		return (int) (loaded != null ? loaded.keySet().stream().filter(a -> !a.isBaby()).count() : members.stream().filter(m -> m.age() >= 0).count());
+	}
+
+	/** A calf is born. */
+	void calve(ServerLevel level) {
+		if (loaded == null) {
+			members.add(new Member(Optional.empty(), AgeableMob.BABY_START_AGE, members.getFirst().position(), 0));
+			return;
+		}
+		List<Animal> adults = loaded.keySet().stream().filter(a -> !a.isBaby()).toList();
+		Animal mother = adults.get(level.getRandom().nextInt(adults.size()));
+		Animal father = adults.stream().filter(a -> a != mother).min(Comparator.comparingDouble(mother::distanceToSqr)).orElse(mother);
+		if (!(mother.getBreedOffspring(level, father) instanceof Animal calf)) return;
+		calf.setBaby(true);
+		calf.snapTo(mother.getX(), mother.getY(), mother.getZ(), mother.getYRot(), 0);
+		join(calf);
+		level.addFreshEntity(calf);
+		level.broadcastEntityEvent(mother, (byte) 18);
+	}
+
+	/** Every few seconds: is there a way out of here, and is this a good place to live? */
+	private void look(ServerLevel level, Species species) {
+		untilLook = 10;
+		if (travelling()) {
+			penned = false;
+			return;
+		}
+		Point c = centre();
+		List<Animal> middle = loaded.keySet().stream().filter(a -> a.onGround() || a.isInWater()).sorted(Comparator.comparingDouble(a -> position(a).distance(c))).limit(3).toList();
+		for (Animal a : middle) {
+			Room room = Room.around(level, a);
+			long inside = loaded.keySet().stream().filter(room::contains).count();
+			// one that sits in a hole says nothing about the rest
+			if (!room.open() && inside * 2 < loaded.size()) continue;
+			penned = !room.open();
+			thrives = Need.missing(level, a, species, room).isEmpty();
+			return;
+		}
+	}
+
+	/** Before the herd leaves: those behind a fence cannot come along. */
+	void leavePennedBehind(ServerLevel level) {
+		if (loaded == null) return;
+		Room free = null;
+		for (Animal a : List.copyOf(loaded.keySet())) {
+			if (free != null && free.contains(a)) continue;
+			Room room = Room.around(level, a);
+			if (room.penned()) release(a);
+			else if (room.open()) free = room;
 		}
 	}
 
@@ -322,13 +466,17 @@ public final class Herd {
 		HerdAnimal.setHerd(animal, null);
 	}
 
+	private void stray(Animal animal) {
+		release(animal);
+		((HerdAnimal) animal).ecology$stray(animal.level().getGameTime() + Herds.DAY * TICKS / 2);
+	}
+
 	/** Animals a player has claimed, or that got cut off, must not vanish with the herd. */
 	private void releaseStrays() {
 		Point c = centre();
 		for (Animal a : List.copyOf(loaded.keySet())) {
-			boolean claimed = a.hasCustomName() || a.isLeashed() || a.isPassenger() || a.isVehicle() || a.isInLove()
-					|| a instanceof AbstractHorse horse && horse.isTamed();
-			if (claimed || position(a).distance(c) > CUT_OFF) release(a);
+			if (HerdAnimal.claimed(a)) release(a);
+			else if (position(a).distance(c) > CUT_OFF) stray(a);
 		}
 	}
 
@@ -340,7 +488,7 @@ public final class Herd {
 	}
 
 	/** One animal that notices bait brings the whole herd. It forgets its journey, and stays where it is led. */
-	private void followBait(Species species) {
+	private void followBait(Species species, long now) {
 		Player before = lure;
 		lure = null;
 		if (species.bait().isEmpty() || loaded.isEmpty()) return;
@@ -356,6 +504,7 @@ public final class Herd {
 			z += a.getZ();
 		}
 		follow(new Route(List.of(new Point(x / loaded.size(), z / loaded.size()))));
+		rest(now + Herds.DAY * 2);
 	}
 
 	private boolean walking() {
@@ -426,9 +575,14 @@ public final class Herd {
 	 */
 	private void lift(Animal animal, Place p) {
 		if (p.stuck < STUCK * 4 && animal.level().getNearestPlayer(animal, 24) != null) return;
+		// never out of a pen
+		if (Room.around((ServerLevel) animal.level(), animal).penned()) {
+			release(animal);
+			return;
+		}
 		if (animal.getRandom().nextFloat() < LEFT_BEHIND) {
 			leftBehind++;
-			release(animal);
+			stray(animal);
 			return;
 		}
 		carried += Math.max(lead - p.lag - p.at, 0);

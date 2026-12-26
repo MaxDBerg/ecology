@@ -1,8 +1,17 @@
 {
 	"entity": "minecraft:horse",
 	"home": "ecology:grassland",
+	"range": "ecology:open_grassland",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:horse_bait",
+	"herd": {
+		"common": 5,
+		"smallest": 4,
+		"largest": 12,
+		"calves_per_day": 0.03,
+		"space": 20,
+		"needs_home": false
+	},
 	"travel": {
 		"walk_speed": 1.8,
 		"walk_seconds": 60,

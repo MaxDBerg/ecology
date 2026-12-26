@@ -33,6 +33,7 @@ public class BaitGoal extends Goal {
 	@Override
 	public void stop() {
 		player = null;
+		if (Domestic.is(animal)) Domestic.settle(animal);
 		animal.getNavigation().stop();
 	}
 

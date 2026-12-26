@@ -14,5 +14,12 @@
 	"item.ecology.horse_bait": "Horse Bait",
 	"item.ecology.horse_bait.hint": "Threshed wheat, apple and carrot. Hold it, and horses nearby follow you",
 	"item.ecology.feed_bag": "Feed Bag",
-	"item.ecology.feed_bag.hint": "Fill it with what an animal eats"
+	"item.ecology.feed_bag.hint": "Fill it with what an animal eats",
+	"ecology.need.none": "has all it needs",
+	"ecology.need.space": "too crowded",
+	"ecology.need.sky": "no open sky",
+	"ecology.need.company": "no company",
+	"ecology.need.home": "wrong biome",
+	"ecology.domesticated": "domesticated",
+	"ecology.no_calves": "%s will not breed here: %s"
 }

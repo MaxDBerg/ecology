@@ -1,8 +1,17 @@
 {
 	"entity": "minecraft:cow",
 	"home": "ecology:grassland",
+	"range": "ecology:farm_animals",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:cow_bait",
+	"herd": {
+		"common": 8,
+		"smallest": 6,
+		"largest": 16,
+		"calves_per_day": 0.05,
+		"space": 12,
+		"needs_home": false
+	},
 	"travel": {
 		"walk_speed": 1.2,
 		"walk_seconds": 40,

@@ -1,8 +1,17 @@
 {
 	"entity": "minecraft:pig",
 	"home": "ecology:woodland",
+	"range": "ecology:farm_animals",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:pig_bait",
+	"herd": {
+		"common": 8,
+		"smallest": 4,
+		"largest": 12,
+		"calves_per_day": 0.07,
+		"space": 8,
+		"needs_home": false
+	},
 	"travel": {
 		"walk_speed": 1.1,
 		"walk_seconds": 30,

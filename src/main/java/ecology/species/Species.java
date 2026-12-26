@@ -19,12 +19,35 @@ import net.minecraft.world.level.biome.Biome;
  * The rules for one kind of animal, read from data/&lt;pack&gt;/ecology/species/&lt;name&gt;.json.
  * Nothing in the herd code may ask which species it is dealing with: it asks these rules.
  *
- * @param home   biomes it lives in and prefers to travel through
+ * @param home   biomes it likes best and prefers to travel through
+ * @param range  biomes it can live in
  * @param avoids biomes it crosses only when there is no reasonable way around
  * @param bait   item that makes it follow whoever holds it
+ * @param size   how many live together, and what they need
  */
-public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> avoids, Optional<Holder<Item>> bait, Travel travel) {
+public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> range, TagKey<Biome> avoids,
+                      Optional<Holder<Item>> bait, Size size, Travel travel) {
 	public static final ResourceKey<Registry<Species>> REGISTRY = ResourceKey.createRegistryKey(Ecology.id("species"));
+
+	/**
+	 * @param common       how often this species is picked for new land, compared to the others that can live there
+	 * @param smallest     a new herd has at least this many animals
+	 * @param largest      a herd this big splits
+	 * @param calvesPerDay calves for each adult in a day of the game, in good conditions
+	 * @param space        blocks of ground each animal needs
+	 * @param needsHome    whether it only breeds in its home biomes
+	 */
+	public record Size(int common, int smallest, int largest, double calvesPerDay, int space, boolean needsHome) {
+	}
+
+	private static final Codec<Size> SIZE_CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.intRange(0, 1000).fieldOf("common").forGetter(Size::common),
+			Codec.intRange(2, 64).fieldOf("smallest").forGetter(Size::smallest),
+			Codec.intRange(4, 64).fieldOf("largest").forGetter(Size::largest),
+			Codec.DOUBLE.fieldOf("calves_per_day").forGetter(Size::calvesPerDay),
+			Codec.intRange(1, 200).fieldOf("space").forGetter(Size::space),
+			Codec.BOOL.optionalFieldOf("needs_home", false).forGetter(Size::needsHome)
+	).apply(i, Size::new));
 
 	private static final Codec<Travel> TRAVEL_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.DOUBLE.fieldOf("walk_speed").forGetter(Travel::walkSpeed),
@@ -38,8 +61,10 @@ public record Species(EntityType<?> entity, TagKey<Biome> home, TagKey<Biome> av
 	public static final Codec<Species> CODEC = RecordCodecBuilder.create(i -> i.group(
 			BuiltInRegistries.ENTITY_TYPE.byNameCodec().fieldOf("entity").forGetter(Species::entity),
 			TagKey.codec(Registries.BIOME).fieldOf("home").forGetter(Species::home),
+			TagKey.codec(Registries.BIOME).fieldOf("range").forGetter(Species::range),
 			TagKey.codec(Registries.BIOME).fieldOf("avoids").forGetter(Species::avoids),
 			BuiltInRegistries.ITEM.holderByNameCodec().optionalFieldOf("bait").forGetter(Species::bait),
+			SIZE_CODEC.fieldOf("herd").forGetter(Species::size),
 			TRAVEL_CODEC.fieldOf("travel").forGetter(Species::travel)
 	).apply(i, Species::new));
 

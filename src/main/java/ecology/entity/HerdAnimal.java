@@ -3,6 +3,7 @@ package ecology.entity;
 import ecology.herd.Herd;
 import ecology.species.Species;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,8 +16,19 @@ public interface HerdAnimal {
 
 	void ecology$setHerd(@Nullable Herd herd);
 
+	/** It has lost its herd and does not join another before this time of the world. */
+	void ecology$stray(long until);
+
+	long ecology$strayUntil();
+
 	/** Teaches the animal the behaviour of its species. Doing it again changes nothing. */
 	void ecology$learn(Species species);
+
+	/** Whether a player has a claim on it. Such animals never leave with a herd. */
+	static boolean claimed(Animal a) {
+		return a.hasCustomName() || a.isLeashed() || a.isPassenger() || a.isVehicle() || a.isInLove() || Domestic.is(a)
+				|| a instanceof AbstractHorse horse && horse.isTamed();
+	}
 
 	static @Nullable Herd herdOf(Animal animal) {
 		return ((HerdAnimal) animal).ecology$herd();

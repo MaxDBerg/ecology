@@ -1,12 +1,13 @@
 #!/bin/sh
-# Plays tests in the real game, on a hidden desktop, all at the same time, and prints what they measured.
+# Plays tests in the real game, on a hidden desktop, and prints what they measured.
 #   tools/gametest.sh                          all tests
 #   tools/gametest.sh HerdTest                 one of them
 #   tools/gametest.sh WildTest:forest:12       a journey starting in another biome, with another seed
-# Each needs about 3 GB of memory. Pictures: build/run/<name>/screenshots. Full log: build/run-logs/<name>.txt.
+#   tools/gametest.sh PenTest:fence LifeTest:days    parts of a test
+# Four play at a time. Each needs about 3 GB of memory. Pictures: build/run/<name>/screenshots. Full log: build/run-logs/<name>.txt.
 cd "$(dirname "$0")/.." || exit 1
 export GRADLE_USER_HOME="$PWD/.gradle-home"
-[ $# -eq 0 ] && set -- HerdTest WildTest BaitTest
+[ $# -eq 0 ] && set -- HerdTest WildTest BaitTest PenTest:fence PenTest:breeding PenTest:pairs PenTest:village PenTest:calves LifeTest:start LifeTest:empty LifeTest:days
 mkdir -p build/run-logs
 # the worlds go to the temp folder on the SSD: written to a hard disk, saving them takes minutes
 if [ ! -e build/run ]; then
@@ -33,10 +34,14 @@ play() {
 }
 
 pids=
+failed=0
 for test in "$@"; do
 	play "$test" &
 	pids="$pids $!"
+	if [ $(echo $pids | wc -w) -eq 4 ]; then
+		for pid in $pids; do wait "$pid" || failed=1; done
+		pids=
+	fi
 done
-failed=0
 for pid in $pids; do wait "$pid" || failed=1; done
 exit $failed

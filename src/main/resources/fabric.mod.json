@@ -15,7 +15,10 @@
 		"main": ["ecology.Ecology"],
 		"client": ["ecology.client.EcologyClient"]
 	},
-	"mixins": ["ecology.mixins.json"],
+	"mixins": [
+		"ecology.mixins.json",
+		{ "config": "ecology.client.mixins.json", "environment": "client" }
+	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.4.1",

@@ -29,7 +29,7 @@ Whether that is a problem is up to you. You should know it before you use the mo
 ## The mod
 
 Fabric mod for Minecraft 26.4.1. Goal: every biome has its own ecology, and it goes on when nobody is looking.
-First part: herds that travel, and baits.
+First part: herds that live in the world, travel, breed and can be domesticated, and baits.
 
 ## What works
 
@@ -37,12 +37,22 @@ First part: herds that travel, and baits.
   its animals appear where the record says, walk on, and the record follows them.
 - **Same behaviour for every species**: muskox, cow, sheep, pig, chicken, horse. The rules are in
   `src/main/resources/data/ecology/ecology/species/<name>.json` (home, biomes to avoid, speed, rests, herd size on the move,
-  share lost on the way, bait). A new species needs a file there, no code.
+  share lost on the way, bait, how many live together, how much space they need). A new species needs a file there, no code.
 - **Baits.** Hold the right bait and animals within 24 blocks follow you. One muskox that notices brings its herd. The herd
   forgets its journey and stays where you leave it. Bait is not used up.
-- **Ordinary animals** (the ones Minecraft spawns, and those in your pens) stay ordinary and are saved by Minecraft. They keep
-  together in groups and follow bait.
-- An animal you name, leash, ride, tame or feed leaves the herd and becomes ordinary. So does one that is left behind.
+- **Dead is dead.** Herds are made together with new land, one for most squares of 192 blocks and more near the start.
+  Minecraft adds no animals of these six species later. In a world that already exists, the animals that are there form herds.
+- **Neighbours move in.** A herd grows slowly, splits when it is full, and half of it looks for free land. A herd with fewer
+  than four animals looks for others to join. Where a large area stays empty for ten days of the game, a herd walks in from
+  land nobody has seen.
+- **Living conditions.** Animals breed, wild or fed, only with enough space, open sky above part of it, company, and for
+  muskox snowy land. Otherwise they refuse the food and you are told why. Sneak and use an empty hand on an animal to ask.
+- **Fences.** Wild animals in a pen are a herd like any other and leave when there is a way out. While nobody is near, a pen
+  stands still.
+- **Domesticated animals** wear a yellow ear tag. A calf bred by a player is one from birth, its parents the second time they
+  are bred; so are chicks from thrown eggs and the animals of villages. They keep together, never join a wild herd, stay
+  around their home without a fence, and breed only when fed. Lead them elsewhere and that becomes home.
+- An animal you name, leash, ride, tame or feed leaves its herd. So does one that is left behind on the way.
 
 Bait is a bag of processed feed. Feed Bag: 3 leather and 1 string. Then the bag plus food in any order gives one bait:
 
@@ -65,13 +75,15 @@ Glow lichen stands in until the mod has its own tundra lichen (`tags/item/muskox
 
 ## Not there yet
 
-- Travelling herds only come from the command. Nothing spawns them or decides that they leave.
-- No breeding, food, lichen, wolves or bears. The rules for those have been tried out in a separate
-  simulation, not in the game yet.
+- No food, lichen, wolves or bears. Bad conditions stop breeding, but nobody weakens or dies of them yet. The rules for those
+  have been tried out in a separate simulation, not in the game yet.
 - Muskox model, textures, bait icons and sounds are placeholders.
 - In rough forest an animal can get stuck. After 45 seconds it is set down back in the herd if no player is within 24 blocks
   (after 3 minutes even if one is). Now and then it is left behind instead.
-- All herds are saved in one file. Fine for hundreds, not measured for thousands.
+- Chicks show no ear tag, because their model has no head to hang it on.
+- Far fewer animals than in plain Minecraft, about 7 on 192 by 192 blocks after a while. The numbers are a first guess.
+- All herds are saved in one file. 3000 herds took about 1 ms each second and 140 kB, measured with herds nobody had met; one
+  that has been met takes more.
 
 ## Build and test
 
@@ -82,11 +94,13 @@ Needs Java 25. The first line keeps Gradle's downloads in this folder; leave it 
     ./gradlew runClient                      # play
     tools/gametest.sh                        # all game tests
     tools/gametest.sh WildTest:taiga:7       # one test, other biome and seed
+    tools/gametest.sh PenTest:fence LifeTest:days   # parts of a test, at the same time
 
 The game tests run the real game on a hidden Windows desktop (`tools/hidden.py`), so nothing flashes on screen. They run game
 time as fast as it goes and take pictures from the air, in `build/run/<test>/screenshots`
 (`build/run` is a link to the temp folder on the SSD; on the hard disk, saving test worlds takes minutes). Do not run
-`./gradlew runClientGameTest` directly: that opens a window. Two tests at a time is what this PC does comfortably.
+`./gradlew runClientGameTest` directly: that opens a window. Each needs about 3 GB of memory; four at a time is fine
+with 32 GB. Now and then a game hangs in the main menu when several start at once; run that one again.
 
 The game tests need Windows, Git Bash and Python.
 

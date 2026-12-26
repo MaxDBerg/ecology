@@ -1,8 +1,17 @@
 {
 	"entity": "ecology:muskox",
 	"home": "ecology:muskox_home",
+	"range": "ecology:muskox_home",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:muskox_bait",
+	"herd": {
+		"common": 10,
+		"smallest": 8,
+		"largest": 20,
+		"calves_per_day": 0.04,
+		"space": 24,
+		"needs_home": true
+	},
 	"travel": {
 		"walk_speed": 1.2,
 		"walk_seconds": 40,

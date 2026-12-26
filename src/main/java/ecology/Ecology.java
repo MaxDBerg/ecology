@@ -1,5 +1,6 @@
 package ecology;
 
+import ecology.entity.Domestic;
 import ecology.entity.EcologyEntities;
 import ecology.entity.HerdAnimal;
 import ecology.herd.HerdCommands;
@@ -7,6 +8,7 @@ import ecology.herd.Herds;
 import ecology.species.Species;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.registry.DynamicRegistries;
@@ -24,9 +26,15 @@ public class Ecology implements ModInitializer {
 		DynamicRegistries.register(Species.REGISTRY, Species.CODEC);
 		EcologyEntities.register();
 		EcologyItems.register();
+		Domestic.register();
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-			if (entity instanceof Animal) Herds.speciesOf(level, entity).ifPresent(((HerdAnimal) entity)::ecology$learn);
+			if (!(entity instanceof Animal animal)) return;
+			Herds.speciesOf(level, entity).ifPresent(species -> {
+				((HerdAnimal) animal).ecology$learn(species);
+				Domestic.entered(animal);
+			});
 		});
+		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> Herds.of(level).chunkArrived(chunk.getPos(), generated));
 		ServerTickEvents.END_LEVEL_TICK.register(level -> Herds.of(level).tick(level));
 		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> HerdCommands.register(dispatcher));
 	}

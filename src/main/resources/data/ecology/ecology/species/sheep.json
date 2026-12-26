@@ -1,8 +1,17 @@
 {
 	"entity": "minecraft:sheep",
 	"home": "ecology:grassland",
+	"range": "ecology:farm_animals",
 	"avoids": "ecology:open_water",
 	"bait": "ecology:sheep_bait",
+	"herd": {
+		"common": 10,
+		"smallest": 8,
+		"largest": 20,
+		"calves_per_day": 0.05,
+		"space": 8,
+		"needs_home": false
+	},
 	"travel": {
 		"walk_speed": 1.1,
 		"walk_seconds": 40,

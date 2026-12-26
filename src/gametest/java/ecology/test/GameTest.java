@@ -24,6 +24,12 @@ abstract class GameTest implements FabricClientGameTest {
 	ClientGameTestContext context;
 	TestServerContext server;
 
+	/** Whether to play this part: PenTest:fence plays only the part called fence, PenTest all of them. */
+	static boolean part(String name) {
+		String only = System.getenv("ECOLOGY_BIOME");
+		return only == null || only.isEmpty() || only.equals(name);
+	}
+
 	abstract void play();
 
 	@Override

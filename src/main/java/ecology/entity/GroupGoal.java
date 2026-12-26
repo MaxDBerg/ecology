@@ -10,7 +10,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Keeps ordinary animals of one kind together: where the oldest of the group wanders, the others drift after it.
+ * Keeps animals without a herd together, domesticated ones and wild ones each by themselves: where the oldest of the group wanders, the others drift after it.
  * Only for animals that can walk there, so a fence is respected and a pen stays as it is.
  */
 public class GroupGoal extends Goal {
@@ -31,7 +31,7 @@ public class GroupGoal extends Goal {
 	public boolean canUse() {
 		if (animal.isBaby() || !free(animal) || animal.getRandom().nextInt(reducedTickDelay(120)) != 0) return false;
 		List<? extends Animal> others = animal.level().getEntitiesOfClass(animal.getClass(), animal.getBoundingBox().inflate(SIGHT, 8, SIGHT),
-				a -> a != animal && !a.isBaby() && free(a));
+				a -> a != animal && !a.isBaby() && free(a) && Domestic.is(a) == Domestic.is(animal));
 		// the lowest id is the same animal for everyone in the group, so it needs no agreement
 		Optional<? extends Animal> leader = others.stream().min(Comparator.comparingInt(Animal::getId));
 		if (leader.isEmpty() || leader.get().getId() > animal.getId() || animal.distanceTo(leader.get()) < spread) return false;
